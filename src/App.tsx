@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
+import { AdminPage } from './components/AdminPage';
 import { AtoutsPage } from './components/AtoutsPage';
 import { AtelierModal } from './components/AtelierModal';
 import { BoutiquePage } from './components/BoutiquePage';
@@ -20,11 +21,12 @@ import { useSmoothWheelScroll } from './utils/motion';
 
 const CART_STORAGE_KEY = 'brunos_watch_cart_v1';
 
-type PageView = 'home' | 'boutique' | 'atouts' | 'contact';
+type PageView = 'home' | 'boutique' | 'atouts' | 'contact' | 'admin';
 
 function readHashPage(): PageView {
   if (typeof window === 'undefined') return 'home';
   const h = window.location.hash;
+  if (h.startsWith('#/admin')) return 'admin';
   if (h.startsWith('#/boutique')) return 'boutique';
   if (h.startsWith('#/nos-atouts')) return 'atouts';
   if (h.startsWith('#/contact')) return 'contact';
@@ -184,6 +186,10 @@ export default function App() {
   }, []);
 
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  if (page === 'admin') {
+    return <AdminPage onBackHome={goHome} />;
+  }
 
   return (
     <div id="top" className="min-h-screen w-full bg-[var(--bezel)] text-[var(--ink)]">

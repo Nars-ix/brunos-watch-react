@@ -1,12 +1,13 @@
 import { formatPriceEur, WATCHES } from '../data/watches';
 import { getCachedCatalogSync } from './catalog';
+import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 
 export const SHOP_NAME = "Bruno's Watch";
 export const WHATSAPP_NUMBER = '2290140511967';
 export const SHOP_EMAIL = 'zomakpeezechiel@icloud.com';
 export const SHOP_CITY = 'Cotonou, République du Bénin';
 
-export type OrderStatus = 'en_attente' | 'payee' | 'echouee' | 'annulee' | 'expiree';
+export type OrderStatus = 'en_attente' | 'payee' | 'livree' | 'echouee' | 'annulee' | 'expiree';
 export type PaymentMethod = 'fedapay' | 'whatsapp';
 
 export interface OrderLinePayload {
@@ -172,6 +173,92 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderRec
     throw new Error('Votre panier est vide.');
   }
 
+  const sb = getSupabaseClient();
+  if (isSupabaseConfigured && sb) {
+    const watchIds = payload.items
+      .map((l) => Number(l.watch_id))
+      .filter((n) => Number.isFinite(n));
+
+    const [{ data: dbWatches }, { data: dbSettings }] = await Promise.all([
+      sb.from('watches').select('id, name, slug, price, is_available').in('id', watchIds),
+      sb.from('shop_settings').select('delivery_fee_fcfa, free_delivery_threshold_fcfa').eq('id', 1).maybeSingle(),
+    ]);
+
+    let subtotal = 0;
+    const validatedItems: OrderItemSnapshot[] = [];
+
+    for (const line of payload.items) {
+      const dbWatch = (dbWatches || []).find((w) => String(w.id) === String(line.watch_id));
+      if (!dbWatch) {
+        throw new Error(`Modèle introuvable : ${line.watch_id}`);
+      }
+      if (!dbWatch.is_available) {
+        throw new Error(`Le modèle ${dbWatch.name} est actuellement indisponible.`);
+      }
+      const qty = Math.min(5, Math.max(1, Math.floor(line.quantity || 1)));
+      const unitPrice = Number(dbWatch.price) || 0;
+      const lineTotal = unitPrice * qty;
+      subtotal += lineTotal;
+      validatedItems.push({
+        watch_id: String(dbWatch.id),
+        reference: String(dbWatch.slug || dbWatch.id).toUpperCase(),
+        name: dbWatch.name,
+        color_name: line.color_name || 'Standard',
+        quantity: qty,
+        unit_price_eur: unitPrice,
+        line_total_eur: lineTotal,
+      });
+    }
+
+    const fee = dbSettings?.delivery_fee_fcfa ?? 1500;
+    const threshold = dbSettings?.free_delivery_threshold_fcfa ?? 30000;
+    const deliveryFee = subtotal === 0 || subtotal >= threshold ? 0 : fee;
+    const total = subtotal + deliveryFee;
+    const ref = generateOrderRef();
+
+    const { error: insertErr } = await sb.from('orders').insert({
+      ref,
+      status: 'en_attente',
+      payment_method: payload.payment_method,
+      customer_name: customerName,
+      customer_phone: formattedPhone,
+      district,
+      address,
+      customer_email: payload.customer_email?.trim() || null,
+      note: payload.note?.trim() || null,
+      items: validatedItems,
+      subtotal_fcfa: subtotal,
+      delivery_fee_fcfa: deliveryFee,
+      total_fcfa: total,
+    });
+
+    if (insertErr) {
+      throw new Error(`Impossible d'enregistrer la commande : ${insertErr.message}`);
+    }
+
+    const record: OrderRecord = {
+      ref,
+      status: 'en_attente',
+      payment_method: payload.payment_method,
+      customer_name: customerName,
+      customer_phone: formattedPhone,
+      district,
+      address,
+      customer_email: payload.customer_email?.trim() || undefined,
+      note: payload.note?.trim() || undefined,
+      items: validatedItems,
+      subtotal_eur: subtotal,
+      delivery_fee_eur: deliveryFee,
+      total_eur: total,
+      created_at: new Date().toISOString(),
+    };
+
+    const orders = readStoredOrders();
+    orders[ref] = record;
+    writeStoredOrders(orders);
+    return record;
+  }
+
   const apiBase = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
   if (apiBase) {
     const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/orders/`, {
@@ -251,6 +338,32 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderRec
 }
 
 export async function fetchOrderStatus(ref: string): Promise<OrderRecord | null> {
+  const sb = getSupabaseClient();
+  if (isSupabaseConfigured && sb) {
+    try {
+      const { data } = await sb.from('orders').select('*').eq('ref', ref).maybeSingle();
+      if (data) {
+        return {
+          ref: data.ref,
+          status: data.status,
+          payment_method: data.payment_method,
+          customer_name: data.customer_name,
+          customer_phone: data.customer_phone,
+          district: data.district,
+          address: data.address,
+          customer_email: data.customer_email || undefined,
+          note: data.note || undefined,
+          items: (data.items as OrderItemSnapshot[]) || [],
+          subtotal_eur: data.subtotal_fcfa,
+          delivery_fee_eur: data.delivery_fee_fcfa,
+          total_eur: data.total_fcfa,
+          created_at: data.created_at,
+        };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
   const apiBase = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
   if (apiBase) {
     try {

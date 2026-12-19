@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { WATCHES, WatchCategory, WatchFinish, WatchProduct } from '../data/watches';
+import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 
 interface DbWatchColorRow {
   id: number;
   watch_id: number;
   name: string;
   hex_color: string;
-  image: string | null;
+  image?: string | null;
+  image_url?: string | null;
   position: number;
 }
 
@@ -18,10 +20,12 @@ interface DbWatchRow {
   gender: string;
   is_available: number | boolean;
   is_new: number | boolean;
-  image: string | null;
+  image?: string | null;
+  image_url?: string | null;
   description: string;
   position: number;
-  colors: DbWatchColorRow[];
+  colors?: DbWatchColorRow[];
+  watch_colors?: DbWatchColorRow[];
 }
 
 function mapGenderToCategory(gender: string): WatchCategory {
@@ -37,7 +41,13 @@ function hexToColorFamily(hex: string, name: string): string {
   if (lower.includes('vert') || lower.includes('émeraude')) return 'Vert';
   if (lower.includes('rouge') || lower.includes('bordeaux')) return 'Rouge';
   if (lower.includes('or') || lower.includes('doré') || lower.includes('terre')) return 'Terre';
-  if (lower.includes('argent') || lower.includes('acier') || lower.includes('noir') || lower.includes('titane') || lower.includes('gris')) {
+  if (
+    lower.includes('argent') ||
+    lower.includes('acier') ||
+    lower.includes('noir') ||
+    lower.includes('titane') ||
+    lower.includes('gris')
+  ) {
     return 'Ardoise';
   }
   if (hex.toLowerCase().includes('2e8b')) return 'Vert';
@@ -58,16 +68,19 @@ function mediaUrl(rel: string | null | undefined): string {
 }
 
 export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
-  const mainImage = mediaUrl(row.image);
+  const mainImage = mediaUrl(row.image_url || row.image);
+  const rawColors = row.watch_colors || row.colors || [];
+  const sortedColors = [...rawColors].sort((a, b) => (a.position - b.position) || (a.id - b.id));
+
   const finishes: WatchFinish[] =
-    row.colors && row.colors.length > 0
-      ? row.colors.map((c) => ({
+    sortedColors.length > 0
+      ? sortedColors.map((c) => ({
           id: `${row.slug}-c-${c.id}`,
           label: c.name,
           colorFamily: hexToColorFamily(c.hex_color, c.name),
           swatchHex: c.hex_color || '#181B22',
           strapName: c.name,
-          previewImage: mediaUrl(c.image) || mainImage,
+          previewImage: mediaUrl(c.image_url || c.image) || mainImage,
         }))
       : [
           {
@@ -105,12 +118,41 @@ export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
 let cachedCatalog: WatchProduct[] | null = null;
 let catalogPromise: Promise<WatchProduct[]> | null = null;
 
+export function invalidateCatalogCache(): void {
+  cachedCatalog = null;
+  catalogPromise = null;
+}
+
 export async function loadDbCatalog(): Promise<WatchProduct[]> {
   if (cachedCatalog) return cachedCatalog;
   if (catalogPromise) return catalogPromise;
 
-  const apiBase = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
-  const endpoint = apiBase ? `${apiBase.replace(/\/$/, '')}/api/catalog` : '/api/catalog';
+  const sb = getSupabaseClient();
+  if (isSupabaseConfigured && sb) {
+    catalogPromise = Promise.resolve(
+      sb
+        .from('watches')
+        .select('*, watch_colors(*)')
+        .order('position', { ascending: true })
+        .order('name', { ascending: true })
+    )
+      .then(({ data, error }) => {
+        if (error || !Array.isArray(data) || data.length === 0) {
+          return WATCHES;
+        }
+        const list = (data as unknown as DbWatchRow[]).map(mapDbWatchToProduct);
+        cachedCatalog = list;
+        return list;
+      })
+      .catch(() => WATCHES)
+      .finally(() => {
+        catalogPromise = null;
+      });
+    return catalogPromise;
+  }
+
+  const apiBase = getApiBase();
+  const endpoint = apiBase ? `${apiBase}/api/catalog` : '/api/catalog';
 
   catalogPromise = fetch(endpoint)
     .then((res) => {
