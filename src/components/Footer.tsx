@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import React from 'react';
 import { WatchCategory } from '../data/watches';
 
 interface FooterProps {
   onOpenBoutique: (category?: WatchCategory | 'Tous') => void;
-  onOpenAtelier: () => void;
+  onOpenAtelier?: () => void;
   onOpenLegal: (tab: 'terms' | 'privacy' | 'returns') => void;
   onGoHome: () => void;
   isMobile: boolean;
@@ -12,34 +11,23 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({
   onOpenBoutique,
-  onOpenAtelier,
   onOpenLegal,
   onGoHome,
   isMobile,
 }) => {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setSubscribed(true);
-    setEmail('');
-  };
-
   return (
     <footer
       aria-label="Pied de page Bruno's Watch"
       className="w-full"
       style={{
-        paddingTop: isMobile ? 'calc(8 * var(--u))' : 'calc(16 * var(--u))',
+        paddingTop: isMobile ? 0 : 'calc(16 * var(--u))',
       }}
     >
       <div className="relative overflow-hidden bg-[#17191F] text-[#F5F6F8]">
         <div className="mx-auto max-w-[1320px] px-6 py-12 sm:px-10 sm:py-16 lg:px-14">
           {/* Main Columns */}
           <div className="grid grid-cols-1 gap-10 pb-10 lg:grid-cols-12">
-            {/* Brand & Newsletter */}
+            {/* Brand Summary */}
             <div className="lg:col-span-5">
               <button
                 type="button"
@@ -49,48 +37,13 @@ export const Footer: React.FC<FooterProps> = ({
                 BRUNO'S WATCH
               </button>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#9AA1AE]">
-                Haute horlogerie contemporaine. Des boîtiers en titane grade 5 et acier 904L associés
-                à des cadrans soleillés aux teintes franches.
+                Montres tendance, classiques et sportives à prix accessibles. Commande en ligne ou
+                sur WhatsApp, livraison à Cotonou et partout au Bénin.
               </p>
-
-              <form onSubmit={handleSubscribe} className="mt-6 max-w-sm">
-                <label
-                  htmlFor="footer-newsletter"
-                  className="block text-[11px] font-medium uppercase tracking-[0.18em] text-[#C9D2DF]"
-                >
-                  Lettre d’atelier &amp; éditions limitées
-                </label>
-                {subscribed ? (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#323846] bg-[#21252F] px-4 py-2.5 text-xs text-white">
-                    <Check className="h-4 w-4 text-[#9AC4B3]" />
-                    Inscription enregistrée. Bienvenue chez Bruno's Watch.
-                  </div>
-                ) : (
-                  <div className="mt-2.5 flex items-center gap-2">
-                    <input
-                      id="footer-newsletter"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="votre@email.fr"
-                      className="h-11 flex-1 rounded-full border border-[#323846] bg-[#21252F] px-4 text-xs text-white placeholder:text-[#7D8594] focus:outline-none focus:ring-2 focus:ring-white/40"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="S'inscrire à la newsletter"
-                      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-5 text-xs font-medium text-[#16181D] transition-transform hover:scale-[1.02] cursor-pointer shrink-0"
-                    >
-                      Rejoindre
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </form>
             </div>
 
             {/* Links Grid */}
-            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-8 lg:col-span-7">
               <div>
                 <h4 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8E95A3]">
                   Collections
@@ -139,41 +92,6 @@ export const Footer: React.FC<FooterProps> = ({
                       className="hover:text-white transition-colors cursor-pointer"
                     >
                       GMT &amp; Sport
-                    </button>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8E95A3]">
-                  La Maison
-                </h4>
-                <ul className="mt-4 space-y-2.5 text-sm text-[#D8DCE3]">
-                  <li>
-                    <button
-                      type="button"
-                      onClick={onOpenAtelier}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      Manufacture &amp; Calibres
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={onOpenAtelier}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      Contrôle chronométrique
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => onOpenBoutique('Tous')}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      Cadrans &amp; Matériaux
                     </button>
                   </li>
                 </ul>

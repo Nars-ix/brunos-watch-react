@@ -32,8 +32,6 @@ function easeOutCubic(t: number): number {
 export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
   onAddToCart,
   onOpenBoutique,
-  onOpenCart,
-  cartCount,
   bagButtonRef,
 }) => {
   const { watches: dbWatches, fromDb } = useDbCatalog();
@@ -56,7 +54,6 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
   const shadowRef = useRef<HTMLDivElement>(null);
   const dotsWrapRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const sectionBagRef = useRef<HTMLButtonElement>(null);
 
   // Selected finish index per ring watch
   const [finishIdxByWatch, setFinishIdxByWatch] = useState<number[]>(() =>
@@ -462,13 +459,9 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
     const finish = watch.finishes[finishIdxByWatch[openedIdx]] || watch.finishes[0];
     const pieceEl = itemRefs.current[openedIdx];
 
-    // Pick visible bag target: either section floating bag or header bag
-    const sectionBagRect = sectionBagRef.current?.getBoundingClientRect();
-    const headerBagRect = bagButtonRef?.current?.getBoundingClientRect();
-    const useHeaderBag =
-      headerBagRect && headerBagRect.top >= 0 && headerBagRect.top < window.innerHeight;
-    const targetBagEl = useHeaderBag ? bagButtonRef?.current : sectionBagRef.current;
-    const bagRect = (useHeaderBag ? headerBagRect : sectionBagRect) || null;
+    // Target bag button (floating/header cart button)
+    const targetBagEl = bagButtonRef?.current || null;
+    const bagRect = targetBagEl?.getBoundingClientRect() || null;
 
     if (!pieceEl || !bagRect || prefersReducedMotion()) {
       onAddToCart(watch, finish);
@@ -495,7 +488,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
     flyImg.src = finish.previewImage || watch.image;
     flyImg.style.width = '100%';
     flyImg.style.height = '100%';
-    flyImg.style.objectFit = 'cover';
+    flyImg.style.objectFit = 'contain';
     if (finish.imageFilter) flyImg.style.filter = finish.imageFilter;
     flyEl.appendChild(flyImg);
     document.body.appendChild(flyEl);
@@ -583,10 +576,14 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
     >
       <div
         ref={stageWrapRef}
-        className="watch-ring-stage-wrap relative overflow-hidden select-none"
+        className="watch-ring-stage-wrap relative overflow-hidden select-none transition-[height] duration-500 ease-out"
         style={{
-          height: isPortraitPhone ? 'max(660px, 90svh)' : 'max(580px, calc(750 * var(--ring-u)))',
-          backgroundColor: 'var(--ring-bg)',
+          height: isPortraitPhone
+            ? isDetail
+              ? '760px'
+              : 'max(600px, 84svh)'
+            : 'max(580px, calc(750 * var(--ring-u)))',
+          backgroundColor: 'var(--panel2)',
         }}
       >
         {/* Edge Chrome: Top-Left */}
@@ -615,51 +612,20 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
           HORLOGERIE MULTICOULEUR
         </div>
 
-        {/* Edge Chrome: Top-Right Bag Pill inside Stage */}
-        <div
-          className="absolute z-20 flex items-center gap-3"
-          style={{
-            right: isPortraitPhone ? '16px' : 'max(20px, calc(34 * var(--ring-n)))',
-            top: isPortraitPhone ? '14px' : 'max(14px, calc(22 * var(--ring-n)))',
-          }}
-        >
-          {!isPortraitPhone && (
-            <span className="ring-caps pointer-events-none hidden sm:inline text-right text-[#5F6572]">
-              ACIER 904L &amp; TITANE
-            </span>
-          )}
-          <button
-            ref={sectionBagRef}
-            type="button"
-            onClick={onOpenCart}
-            aria-label={`Panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}
-            className="relative flex items-center justify-center rounded-full border border-[#D4CFC6] bg-[#F4F2EE]/90 text-[#16181D] transition-colors hover:border-[#16181D] cursor-pointer"
+        {/* Edge Chrome: Top-Right Label */}
+        {!isPortraitPhone && (
+          <div
+            className="pointer-events-none absolute z-20 flex items-center"
             style={{
-              width: 'max(34px, calc(38 * var(--ring-n)))',
-              height: 'max(34px, calc(38 * var(--ring-n)))',
+              right: 'max(20px, calc(34 * var(--ring-n)))',
+              top: 'max(18px, calc(28 * var(--ring-n)))',
             }}
           >
-            <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4" aria-hidden="true">
-              <path
-                d="M3.5 5.5h9l-.7 8h-7.6z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M5.8 5.5V4.4a2.2 2.2 0 0 1 4.4 0v1.1"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
-            {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#16181D] px-1 text-[9.5px] font-semibold tabular-nums text-[#F4F2EE]">
-                {cartCount}
-              </span>
-            )}
-          </button>
-        </div>
+            <span className="ring-caps hidden sm:inline text-right text-[#5F6572]">
+              ACIER 904L &amp; TITANE
+            </span>
+          </div>
+        )}
 
         {/* Far-Left Vertical Label */}
         {!isPortraitPhone && (
@@ -786,7 +752,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
           onPointerDown={handlePointerDown}
           className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2"
           style={{
-            top: isPortraitPhone ? '44%' : '50%',
+            top: isPortraitPhone ? (isDetail ? '315px' : '44%') : '50%',
             width: 'calc(1440 * var(--stage-s))',
             height: 'calc(900 * var(--stage-s))',
             touchAction: 'pan-y',
@@ -803,7 +769,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
               fontWeight: 600,
               letterSpacing: '-0.02em',
               lineHeight: 1,
-              color: 'var(--ring-ghost)',
+              color: '#DDE3EC',
             }}
           >
             TEMPS
@@ -885,24 +851,18 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                   transformOrigin: '50% 50%',
                 }}
               >
-                <div
-                  className="relative w-full h-full overflow-hidden shadow-[0_24px_48px_-22px_rgba(22,24,29,0.32)] transition-shadow duration-300 group-hover:shadow-[0_32px_56px_-18px_rgba(22,24,29,0.4)]"
-                  style={{
-                    borderRadius: 'calc(28 * var(--stage-s))',
-                    backgroundColor: '#EAECEE',
-                  }}
-                >
-                  {/* Base art layer */}
+                <div className="relative w-full h-full">
+                  {/* Base art layer — montre détourée à l'air libre */}
                   <div ref={(el) => { art1Refs.current[idx] = el; }} className="absolute inset-0">
                     <img
                       src={imgSrc}
                       alt={`${watch.name} ${activeFin.label}`}
                       referrerPolicy="no-referrer"
                       draggable={false}
-                      className="w-full h-full object-contain p-4"
+                      className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                       style={{
                         objectPosition: watch.focalPosition || '50% 50%',
-                        filter: imgFilter,
+                        filter: `${imgFilter !== 'none' ? imgFilter + ' ' : ''}drop-shadow(0 20px 26px rgba(22,24,29,0.22))`,
                       }}
                     />
                   </div>
@@ -918,10 +878,10 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                       alt=""
                       referrerPolicy="no-referrer"
                       draggable={false}
-                      className="w-full h-full object-contain p-4"
+                      className="w-full h-full object-contain"
                       style={{
                         objectPosition: watch.focalPosition || '50% 50%',
-                        filter: imgFilter,
+                        filter: `${imgFilter !== 'none' ? imgFilter + ' ' : ''}drop-shadow(0 20px 26px rgba(22,24,29,0.22))`,
                       }}
                     />
                   </div>
@@ -936,7 +896,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
             type="button"
             onClick={closeProductView}
             aria-label="Fermer l'aperçu de la montre"
-            className="absolute flex items-center justify-center rounded-full border border-[#D4CFC6] bg-[#F4F2EE]/85 text-[#16181D] hover:border-[#16181D] cursor-pointer"
+            className="absolute flex items-center justify-center rounded-full border border-[#C7CED8] bg-[#EFF2F6]/90 text-[#16181D] hover:border-[#16181D] cursor-pointer"
             style={{
               left: `calc(${closeTargetX} * var(--stage-s))`,
               top: `calc(${closeTargetY} * var(--stage-s))`,
@@ -961,7 +921,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
             className="absolute"
             style={{
               left: isPortraitPhone ? 'calc(50% - 260 * var(--stage-s))' : 'calc(840 * var(--stage-s))',
-              top: isPortraitPhone ? 'calc(545 * var(--stage-s))' : 'calc(210 * var(--stage-s))',
+              top: isPortraitPhone ? 'calc(505 * var(--stage-s))' : 'calc(210 * var(--stage-s))',
               width: isPortraitPhone ? 'calc(520 * var(--stage-s))' : 'calc(480 * var(--stage-s))',
               zIndex: 250,
               pointerEvents: isDetail ? 'auto' : 'none',
@@ -1068,7 +1028,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                   </div>
                 </div>
 
-                {/* Child 5: Add to Bag & View Boutique Actions */}
+                {/* Child 5: Add to Bag Action */}
                 <div
                   className="flex flex-wrap items-center gap-5"
                   style={{
@@ -1084,15 +1044,6 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                     style={{ fontSize: isPortraitPhone ? '10.5px' : 'max(10.5px, calc(11 * var(--stage-s)))' }}
                   >
                     {addedFeedback ? 'AJOUTÉ AU PANIER ✓' : 'AJOUTER AU PANIER →'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenBoutique}
-                    className="ring-caps text-[#5F6572] hover:text-[#16181D] cursor-pointer"
-                    style={{ fontSize: isPortraitPhone ? '10px' : 'max(10px, calc(10.5 * var(--stage-s)))' }}
-                  >
-                    TOUTE LA BOUTIQUE →
                   </button>
                 </div>
               </>

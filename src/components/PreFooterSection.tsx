@@ -14,13 +14,13 @@ export const PreFooterSection: React.FC<PreFooterSectionProps> = ({
       aria-label="Découvrir la collection"
       className="w-full"
       style={{
-        paddingTop: isMobile ? 'calc(8 * var(--u))' : 'calc(16 * var(--u))',
+        paddingTop: isMobile ? 0 : 'calc(16 * var(--u))',
       }}
     >
       <div
-        className="relative overflow-hidden rounded-[32px] bg-[var(--panel)] md:rounded-[40px]"
+        className="relative overflow-hidden rounded-none bg-[var(--panel)] md:rounded-[40px]"
         style={{
-          margin: isMobile ? '0 calc(8 * var(--u))' : '0 calc(16 * var(--u))',
+          margin: isMobile ? 0 : '0 calc(16 * var(--u))',
         }}
       >
         {/* Image pour ordinateur (à droite) */}
@@ -50,7 +50,7 @@ export const PreFooterSection: React.FC<PreFooterSectionProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#16181D]/90 via-[#16181D]/55 to-[#16181D]/30" />
         </div>
 
-        <div className="relative z-10 flex min-h-[500px] items-end p-7 md:min-h-[580px] md:items-center md:p-16">
+        <div className="relative z-10 flex min-h-[70svh] items-end p-7 md:min-h-[580px] md:items-center md:p-16">
           <div className="max-w-[460px] text-white md:text-[var(--ink)]">
             <h2 className="font-display text-[38px] leading-[0.95] tracking-[-0.02em] md:text-[56px]">
               Des montres modernes pour chaque occasion

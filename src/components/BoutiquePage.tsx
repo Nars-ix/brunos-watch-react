@@ -246,7 +246,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
               </button>
             </div>
           ) : (
-            <div className="mt-8 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+            <div className="mt-8 grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-9 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-10">
               {filteredWatches.map((watch) => {
                 const activeFinish = selectedFinishes[watch.id] || watch.finishes[0];
                 const isAdded = justAddedId === watch.id;
@@ -254,24 +254,21 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                 const isAvailable = watch.isAvailable !== false;
 
                 return (
-                  <article
-                    key={watch.id}
-                    className="group flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-[#E2E6ED] bg-white p-2.5 sm:p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-18px_rgba(22,24,29,0.16)]"
-                  >
-                    <div>
+                  <article key={watch.id} className="group flex flex-col">
+                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-[#ECEFF3]">
                       <button
                         type="button"
                         onClick={() => onSelectWatch(watch)}
                         aria-label={`Voir ${watch.name}`}
-                        className="relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden rounded-xl sm:rounded-2xl bg-[#EEF1F5] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16181D]"
+                        className="flex h-full w-full items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16181D]"
                       >
                         {displayImage ? (
                           <img
                             src={displayImage}
                             alt={`${watch.name} — ${activeFinish?.label || ''}`}
                             loading="lazy"
-                            className={`h-full w-full object-contain p-2.5 sm:p-4 transition-transform duration-200 ease-out group-hover:scale-[1.04] ${
-                              !isAvailable ? 'opacity-50 grayscale' : ''
+                            className={`h-full w-full object-contain p-3 sm:p-5 transition-transform duration-300 ease-out group-hover:scale-[1.04] ${
+                              !isAvailable ? 'opacity-45 grayscale' : ''
                             }`}
                           />
                         ) : (
@@ -279,24 +276,57 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                         )}
                       </button>
 
-                      {/* Nom & Prix uniquement */}
-                      <div className="mt-2.5 sm:mt-3.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectWatch(watch)}
-                          className="font-display text-left text-base sm:text-xl font-semibold tracking-tight text-[#16181D] hover:underline cursor-pointer line-clamp-1"
+                      {/* Bouton + flottant avec animation */}
+                      <button
+                        type="button"
+                        disabled={!isAvailable}
+                        onClick={() => handleQuickAdd(watch)}
+                        aria-label={
+                          isAdded
+                            ? `${watch.name} ajoutée au panier`
+                            : `Ajouter ${watch.name} au panier`
+                        }
+                        className={`absolute bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-10 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full shadow-md transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                          isAdded
+                            ? 'bg-[#1F6E4A] text-white scale-110'
+                            : 'bg-[#181B22] text-white hover:scale-105 active:scale-90'
+                        }`}
+                      >
+                        <span
+                          className={`inline-flex items-center justify-center transition-transform duration-200 ${
+                            isAdded ? 'rotate-0 scale-110' : 'rotate-0 scale-100'
+                          }`}
                         >
-                          {watch.name}
-                        </button>
-                        <span className="font-display shrink-0 text-sm sm:text-lg font-semibold tabular-nums text-[#16181D]">
-                          {formatPriceEur(watch.priceEur)}
+                          {isAdded ? (
+                            <Check className="h-4 w-4 stroke-[2.4]" aria-hidden="true" />
+                          ) : (
+                            <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                          )}
                         </span>
-                      </div>
+                      </button>
                     </div>
 
-                    {/* Couleurs (masquées sur mobile) + Bouton + Ajouter */}
-                    <div className="mt-2.5 sm:mt-3.5 flex items-center justify-between gap-2 border-t border-[#ECEFF4] pt-2.5 sm:pt-3">
-                      <div className="hidden sm:flex items-center gap-1.5" role="group" aria-label="Coloris">
+                    {/* Nom & Prix épurés sous l'image */}
+                    <div className="mt-2.5 sm:mt-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectWatch(watch)}
+                        className="font-display text-left text-base sm:text-[18px] leading-snug font-medium tracking-tight text-[#16181D] hover:underline cursor-pointer line-clamp-2"
+                      >
+                        {watch.name}
+                      </button>
+                      <span className="font-display shrink-0 text-sm sm:text-[17px] leading-snug font-semibold tabular-nums text-[#16181D]">
+                        {formatPriceEur(watch.priceEur)}
+                      </span>
+                    </div>
+
+                    {/* Couleurs sur desktop uniquement */}
+                    {watch.finishes.length > 1 && (
+                      <div
+                        className="mt-2 hidden sm:flex items-center gap-1.5"
+                        role="group"
+                        aria-label="Coloris"
+                      >
                         {watch.finishes.slice(0, 4).map((fin) => {
                           const isCurrent = activeFinish?.id === fin.id;
                           return (
@@ -309,9 +339,9 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                               onClick={() =>
                                 setSelectedFinishes((prev) => ({ ...prev, [watch.id]: fin }))
                               }
-                              className={`h-4 w-4 rounded-full transition-transform cursor-pointer ${
+                              className={`h-3.5 w-3.5 rounded-full transition-transform cursor-pointer ${
                                 isCurrent
-                                  ? 'ring-2 ring-[#16181D] ring-offset-2 ring-offset-white scale-110'
+                                  ? 'ring-2 ring-[#16181D] ring-offset-2 ring-offset-[#F5F6F8] scale-110'
                                   : 'opacity-80 hover:opacity-100'
                               }`}
                               style={{ backgroundColor: fin.swatchHex }}
@@ -319,30 +349,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                           );
                         })}
                       </div>
-
-                      <button
-                        type="button"
-                        disabled={!isAvailable}
-                        onClick={() => handleQuickAdd(watch)}
-                        className={`inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                          isAdded
-                            ? 'bg-[#2C3340] text-white scale-[0.98]'
-                            : 'bg-[#181B22] text-white hover:bg-[#2A2F3B] active:scale-95'
-                        }`}
-                      >
-                        {isAdded ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            Ajoutée
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="h-3.5 w-3.5" />
-                            Ajouter
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    )}
                   </article>
                 );
               })}

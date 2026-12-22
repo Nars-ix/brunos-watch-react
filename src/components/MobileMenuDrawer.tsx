@@ -4,7 +4,7 @@ import { buildDefaultWhatsAppUrl } from '../services/orders';
 
 interface MobileMenuDrawerProps {
   open: boolean;
-  currentPage: 'home' | 'boutique' | 'atouts' | 'contact';
+  currentPage: 'home' | 'boutique' | 'atouts' | 'contact' | 'faq';
   cartCount: number;
   onClose: () => void;
   onGoHome: () => void;
@@ -127,7 +127,9 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 onClose();
                 onOpenFaq();
               }}
-              className="flex w-full items-center justify-between py-3.5 text-left text-[#16181D] cursor-pointer"
+              className={`flex w-full items-center justify-between py-3.5 text-left cursor-pointer ${
+                currentPage === 'faq' ? 'text-[#16181D]' : 'text-[#5F6572]'
+              }`}
             >
               <span className="font-display text-3xl font-semibold tracking-tight">FAQ</span>
               <span className="text-xs uppercase tracking-widest text-[#5F6572]">05</span>

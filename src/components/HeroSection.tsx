@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
-import heroWatchImg from '../assets/images/hero-watch.png';
-import { WatchProduct, WATCHES } from '../data/watches';
+import React, { useMemo, useRef } from 'react';
+import heroWatchDbImg from '../assets/images/hero-watch-db.png';
+import { WatchProduct } from '../data/watches';
 import { useHeroIntro } from '../hooks/useHeroIntro';
+import { useDbCatalog } from '../services/catalog';
 import { TopNavbar } from './TopNavbar';
 import './HeroSection.css';
 
@@ -20,29 +21,27 @@ interface HeroSectionProps {
 }
 
 const HERO_CONTENT = {
-  srTitle: 'Chronomètre',
+  srTitle: 'Haute allure',
   eyebrow: 'Maîtrisez chaque instant',
-  words: ['Chrono', 'Mètre'] as const,
+  words: ['Haute', 'Allure'] as const,
   paragraph:
-    'Des cadrans soleillés et boîtiers choisis avec soin, disponibles à Cotonou et livrés partout au Bénin.',
+    'Des montres tendance à prix accessibles. Commandez en ligne ou sur WhatsApp, livraison à Cotonou et partout au Bénin.',
   figures: [
-    ['Auto', 'Mouvement mécanique'],
-    ['Lune', 'Phase lunaire'],
-    ['Or rose', 'Boîtier bicolore'],
+    ['32', 'Marques au choix'],
+    ['Cotonou', 'Disponible sur place'],
+    ['Bénin', 'Livraison partout'],
   ] as const,
-  namePrefix: 'Automatique /',
-  nameItalic: 'Or Rose',
-  spec: 'Phase de lune + Cœur ouvert + Acier',
-  pills: ['Mouvement automatique', 'Or rose & acier'] as const,
+  pills: ['Plusieurs couleurs', 'Commande WhatsApp'] as const,
   ctas: {
     primary: 'Découvrir la pièce',
     secondary: 'Voir plus',
   },
   watch: {
-    src: heroWatchImg,
-    width: 679,
-    height: 959,
-    alt: 'Montre automatique bicolore or rose et acier, cadran noir avec phase de lune',
+    src: heroWatchDbImg,
+    dbReference: 'AUDEMARS-PIGUET-ROYAL-OAK-SELFWINDING-41-OR-ROSE',
+    width: 900,
+    height: 1200,
+    alt: 'Montre Audemars Piguet Royal Oak or rose, cadran bleu',
   },
 };
 
@@ -58,7 +57,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   bagButtonRef,
   isMobile,
 }) => {
-  const heroWatch = WATCHES[0];
+  const { watches } = useDbCatalog();
+
+  const heroWatch = useMemo(() => {
+    const matched = watches.find(
+      (w) =>
+        w.reference === HERO_CONTENT.watch.dbReference ||
+        w.name.toLowerCase().includes('royal oak')
+    );
+    return matched || watches[0];
+  }, [watches]);
 
   const heroRef = useRef<HTMLElement>(null);
   const navWrapRef = useRef<HTMLDivElement>(null);
@@ -90,7 +98,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     <section
       id="hero"
       ref={heroRef}
-      aria-label="Présentation Chronomètre Bruno's Watch"
+      aria-label="Présentation Haute Allure Bruno's Watch"
       style={{ '--m': `url(${HERO_CONTENT.watch.src})` } as React.CSSProperties}
     >
       {/* Radial panel backdrop */}
@@ -135,15 +143,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         />
       </div>
 
-      {/* Stage: Split-word CHRONO / MÈTRE + Center Watch */}
+      {/* Stage: Split-word HAUTE / ALLURE + Center DB Watch */}
       <div className="hero-stage">
         <div className="hero-frame">
-          <p ref={setRevealRef(0)} className="hero-eyebrow font-medium uppercase">
+          <p ref={setRevealRef(0)} className="hero-eyebrow font-semibold uppercase">
             {HERO_CONTENT.eyebrow}
           </p>
           <h1 className="sr-only">{HERO_CONTENT.srTitle}</h1>
 
-          {/* Word 1: CHRONO (behind watch, z-1) */}
+          <p ref={setRevealRef(1)} className="hero-para-m">
+            {HERO_CONTENT.paragraph}
+          </p>
+
+          {/* Word 1: HAUTE */}
           <div ref={w1WrapRef} className="hero-px hero-w1" aria-hidden="true">
             <div className="hero-w1-inner hero-word font-medium uppercase leading-none whitespace-nowrap tracking-[-0.02em]">
               {HERO_CONTENT.words[0]}
@@ -176,7 +188,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
           </div>
 
-          {/* Word 2: MÈTRE (in front of watch, italic, z-3) */}
+          {/* Word 2: ALLURE (in front of watch, italic, flush right) */}
           <div ref={w2WrapRef} className="hero-px hero-w2" aria-hidden="true">
             <div className="hero-w2-inner hero-word font-medium italic uppercase leading-none whitespace-nowrap tracking-[-0.02em]">
               {HERO_CONTENT.words[1]}
@@ -187,10 +199,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
       {/* Lower blocks (edge-pinned on desktop, stacked flex column on mobile) */}
       <div className="hero-lower">
-        <p ref={setRevealRef(1)} className="hero-pin hero-para">
-          {HERO_CONTENT.paragraph}
-        </p>
-
         <div className="hero-pin hero-stats">
           <div ref={setRevealRef(2)} className="hero-figs">
             {HERO_CONTENT.figures.map(([fig, cap]) => (
@@ -204,7 +212,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div ref={setRevealRef(3)} className="hero-ctas">
             <button
               type="button"
-              onClick={() => onSelectWatch(heroWatch)}
+              onClick={() => heroWatch && onSelectWatch(heroWatch)}
               className="hero-btn hero-btn-dk"
             >
               {HERO_CONTENT.ctas.primary}
@@ -220,15 +228,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
 
         <div className="hero-pin hero-info">
-          <h2 ref={setRevealRef(4)} className="hero-name">
-            {HERO_CONTENT.namePrefix}
-            <br />
-            <em className="font-medium">{HERO_CONTENT.nameItalic}</em>
-          </h2>
-          <p ref={setRevealRef(5)} className="hero-spec">
-            {HERO_CONTENT.spec}
+          <p ref={setRevealRef(4)} className="hero-para">
+            {HERO_CONTENT.paragraph}
           </p>
-          <div ref={setRevealRef(6)} className="hero-pills">
+          <div ref={setRevealRef(5)} className="hero-pills">
             {HERO_CONTENT.pills.map((pill) => (
               <span key={pill} className="hero-pill">
                 {pill}

@@ -8,10 +8,10 @@ import { BrandsMarqueeSection } from './components/BrandsMarqueeSection';
 import { CartDrawer, CartDrawerStep, CartItem } from './components/CartDrawer';
 import { CollageSection } from './components/CollageSection';
 import { ContactPage } from './components/ContactPage';
+import { FaqPage } from './components/FaqPage';
 import { Footer } from './components/Footer';
 import { HeroSection } from './components/HeroSection';
 import { InfoModal, InfoModalTab } from './components/InfoModal';
-import { MarqueeSection } from './components/MarqueeSection';
 import { MobileMenuDrawer } from './components/MobileMenuDrawer';
 import { PreFooterSection } from './components/PreFooterSection';
 import { ProductModal } from './components/ProductModal';
@@ -21,7 +21,7 @@ import { useSmoothWheelScroll } from './utils/motion';
 
 const CART_STORAGE_KEY = 'brunos_watch_cart_v1';
 
-type PageView = 'home' | 'boutique' | 'atouts' | 'contact' | 'admin';
+type PageView = 'home' | 'boutique' | 'atouts' | 'contact' | 'faq' | 'admin';
 
 function readHashPage(): PageView {
   if (typeof window === 'undefined') return 'home';
@@ -30,6 +30,7 @@ function readHashPage(): PageView {
   if (h.startsWith('#/boutique')) return 'boutique';
   if (h.startsWith('#/nos-atouts')) return 'atouts';
   if (h.startsWith('#/contact')) return 'contact';
+  if (h.startsWith('#/faq')) return 'faq';
   return 'home';
 }
 
@@ -185,6 +186,14 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
+  const openFaq = useCallback(() => {
+    setPage('faq');
+    if (window.location.hash !== '#/faq') {
+      window.location.hash = '#/faq';
+    }
+    window.scrollTo({ top: 0 });
+  }, []);
+
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   if (page === 'admin') {
@@ -215,8 +224,6 @@ export default function App() {
           <BrandsMarqueeSection isMobile={isMobile} />
 
           <CollageSection onSelectWatch={(w) => setActiveWatch(w)} isMobile={isMobile} />
-
-          <MarqueeSection onSelectWatch={(w) => setActiveWatch(w)} isMobile={isMobile} />
 
           <WatchRingSection
             onAddToCart={handleAddToCart}
@@ -268,9 +275,25 @@ export default function App() {
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
         </main>
-      ) : (
+      ) : page === 'contact' ? (
         <main>
           <ContactPage
+            cartCount={totalCartCount}
+            isMobile={isMobile}
+            onGoHome={goHome}
+            onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
+            onOpenAtouts={openAtouts}
+            onOpenContact={openContact}
+            onOpenCart={() => {
+              setCartInitialStep('bag');
+              setCartOpen(true);
+            }}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          />
+        </main>
+      ) : (
+        <main>
+          <FaqPage
             cartCount={totalCartCount}
             isMobile={isMobile}
             onGoHome={goHome}
@@ -303,7 +326,7 @@ export default function App() {
         onOpenBoutique={() => openBoutique('Tous')}
         onOpenAtouts={openAtouts}
         onOpenContact={openContact}
-        onOpenFaq={() => setInfoModalTab('faq')}
+        onOpenFaq={openFaq}
         onOpenCart={() => {
           setCartInitialStep('bag');
           setCartOpen(true);
