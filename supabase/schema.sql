@@ -108,3 +108,12 @@ drop policy if exists "watch_media_admin_write" on storage.objects;
 create policy "watch_media_admin_write" on storage.objects
   for all using (bucket_id = 'watch-media' and auth.role() = 'authenticated')
   with check (bucket_id = 'watch-media' and auth.role() = 'authenticated');
+
+-- Droits explicites pour les rôles API (anon, authenticated, service_role)
+grant usage on schema public to anon, authenticated, service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant select on public.watches, public.watch_colors, public.shop_settings to anon;
+grant select, insert on public.orders to anon;
+grant select, insert, update, delete on public.watches, public.watch_colors, public.orders, public.shop_settings to authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;

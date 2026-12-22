@@ -53,11 +53,12 @@ def upload_media_file(base_url, service_key, rel_path):
     encoded_path = urllib.parse.quote(rel_clean, safe="/")
     upload_url = f"{base_url}/storage/v1/object/{BUCKET}/{encoded_path}"
     headers = {
-        "Authorization": f"Bearer {service_key}",
         "apikey": service_key,
         "Content-Type": mime_type,
         "x-upsert": "true",
     }
+    if service_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {service_key}"
     api_request(upload_url, method="POST", headers=headers, data=raw_bytes)
     return f"{base_url}/storage/v1/object/public/{BUCKET}/{encoded_path}"
 
@@ -95,11 +96,12 @@ def main():
         colors_by_watch.setdefault(c["watch_id"], []).append(c)
 
     rest_headers = {
-        "Authorization": f"Bearer {service_key}",
         "apikey": service_key,
         "Content-Type": "application/json",
         "Prefer": "return=representation,resolution=merge-duplicates",
     }
+    if service_key.startswith("eyJ"):
+        rest_headers["Authorization"] = f"Bearer {service_key}"
 
     print(f"Migration de {len(watches)} montres et {len(colors)} couleurs vers {base_url}...")
 
@@ -126,13 +128,13 @@ def main():
         new_watch_id = inserted[0]["id"]
 
         # Supprimer les anciennes couleurs si ré-exécution puis réinsérer
+        delete_headers = {"apikey": service_key}
+        if service_key.startswith("eyJ"):
+            delete_headers["Authorization"] = f"Bearer {service_key}"
         api_request(
             f"{base_url}/rest/v1/watch_colors?watch_id=eq.{new_watch_id}",
             method="DELETE",
-            headers={
-                "Authorization": f"Bearer {service_key}",
-                "apikey": service_key,
-            },
+            headers=delete_headers,
         )
 
         watch_colors = colors_by_watch.get(w["id"], [])
