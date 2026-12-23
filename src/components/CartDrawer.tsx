@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  CreditCard,
-  Loader2,
+  Clock,
   MessageCircle,
   Minus,
   Plus,
-  RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Trash2,
@@ -18,9 +16,9 @@ import {
   buildOrderWhatsAppUrl,
   createOrder,
   fetchOrderStatus,
+  loadShopDeliverySettings,
   OrderRecord,
-  PaymentMethod,
-  updateLocalOrderStatus,
+  ShopDeliverySettings,
 } from '../services/orders';
 
 export interface CartItem {
@@ -58,10 +56,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [district, setDistrict] = useState('Cotonou');
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('fedapay');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [currentOrder, setCurrentOrder] = useState<OrderRecord | null>(null);
+  const [deliverySettings, setDeliverySettings] = useState<ShopDeliverySettings>({
+    deliveryFeeFcfa: 1500,
+    freeDeliveryThresholdFcfa: 30000,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    loadShopDeliverySettings().then((settings) => {
+      if (active) setDeliverySettings(settings);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -83,25 +95,30 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  // Auto-rafraîchissement de la page d'état si la commande est en_attente
+  // Auto-rafraîchissement discret du statut via RPC sécurisée (référence + téléphone)
   useEffect(() => {
     if (!open || step !== 'status' || !currentOrder || currentOrder.status !== 'en_attente') {
       return;
     }
     const timer = window.setInterval(async () => {
-      const refreshed = await fetchOrderStatus(currentOrder.ref);
+      const refreshed = await fetchOrderStatus(
+        currentOrder.ref,
+        currentOrder.customer_phone,
+        currentOrder
+      );
       if (refreshed) {
         setCurrentOrder(refreshed);
       }
-    }, 4000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [open, step, currentOrder]);
 
   if (!open) return null;
 
   const subtotal = items.reduce((sum, item) => sum + item.watch.priceEur * item.quantity, 0);
-  const freeShippingThreshold = 30000;
-  const shippingCost = subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : 1500;
+  const freeShippingThreshold = deliverySettings.freeDeliveryThresholdFcfa;
+  const shippingCost =
+    subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : deliverySettings.deliveryFeeFcfa;
   const total = subtotal + shippingCost;
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
@@ -117,8 +134,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         address,
         customer_email: customerEmail,
         note,
-        payment_method: paymentMethod,
-        // Le client n'envoie que watch_id, color_name, quantity (serveur = source de vérité)
+        payment_method: 'whatsapp',
+        // Le client n'envoie que watch_id, color_name, quantity (recalcul serveur via RPC)
         items: items.map((i) => ({
           watch_id: i.watch.id,
           color_name: i.finish.label,
@@ -129,32 +146,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setCurrentOrder(order);
       onClearCart();
       setStep('status');
-
-      if (order.payment_url) {
-        window.open(order.payment_url, '_blank', 'noopener,noreferrer');
-      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleRetrySameOrder = () => {
-    if (!currentOrder) return;
-    if (currentOrder.payment_url) {
-      window.open(currentOrder.payment_url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    // Relance sur la même référence de commande (jamais de doublon)
-    const updated = updateLocalOrderStatus(currentOrder.ref, 'en_attente');
-    if (updated) setCurrentOrder(updated);
-  };
-
-  const handleSimulateLocalStatus = (nextStatus: 'payee' | 'echouee') => {
-    if (!currentOrder) return;
-    const updated = updateLocalOrderStatus(currentOrder.ref, nextStatus);
-    if (updated) setCurrentOrder(updated);
   };
 
   const handleCloseDrawer = () => {
@@ -167,7 +163,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const statusBadge = (status: OrderRecord['status']) => {
     switch (status) {
       case 'payee':
-        return { label: 'Payée', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+        return { label: 'Confirmée / Payée', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      case 'livree':
+        return { label: 'Livrée', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
       case 'echouee':
         return { label: 'Paiement échoué', cls: 'bg-rose-50 text-rose-800 border-rose-200' };
       case 'annulee':
@@ -175,7 +173,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       case 'expiree':
         return { label: 'Expirée', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
       default:
-        return { label: 'En attente de paiement', cls: 'bg-[#ECEFF3] text-[#16181D] border-[#D3D9E2]' };
+        return { label: 'Enregistrée · À confirmer', cls: 'bg-[#ECEFF3] text-[#16181D] border-[#D3D9E2]' };
     }
   };
 
@@ -199,7 +197,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <h2 className="font-display text-2xl font-semibold tracking-tight text-[#16181D]">
               {step === 'bag' && 'Votre Panier'}
               {step === 'checkout' && 'Finaliser la commande'}
-              {step === 'status' && 'État de la commande'}
+              {step === 'status' && 'Commande enregistrée'}
             </h2>
           </div>
           <button
@@ -218,14 +216,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="flex flex-col py-4">
               <div className="flex flex-col items-center text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#181B22] text-white">
-                  {currentOrder.status === 'payee' ? (
+                  {currentOrder.status === 'payee' || currentOrder.status === 'livree' ? (
                     <CheckCircle2 className="h-7 w-7" />
                   ) : currentOrder.status === 'echouee' ||
                     currentOrder.status === 'annulee' ||
                     currentOrder.status === 'expiree' ? (
                     <AlertCircle className="h-7 w-7" />
                   ) : (
-                    <Loader2 className="h-6 w-6 animate-spin" />
+                    <Clock className="h-6 w-6" />
                   )}
                 </div>
 
@@ -240,13 +238,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </h3>
 
                 <p className="mt-2 text-xs leading-relaxed text-[#5F6572]">
-                  {currentOrder.status === 'payee'
-                    ? `Merci ${currentOrder.customer_name}. Votre règlement est confirmé et je prépare votre commande pour livraison vers ${currentOrder.district}.`
-                    : currentOrder.status === 'en_attente'
-                    ? currentOrder.payment_method === 'fedapay'
-                      ? 'En attente de validation du paiement en ligne (Mobile Money MTN / Moov / Celtiis ou carte). Cette page se met à jour automatiquement.'
-                      : 'Votre commande a été enregistrée. Finalisez-la directement avec Bruno sur WhatsApp.'
-                    : 'Le paiement n’a pas abouti. Vous pouvez réessayer sur cette même commande ou finaliser sur WhatsApp.'}
+                  {currentOrder.status === 'payee' || currentOrder.status === 'livree'
+                    ? `Merci ${currentOrder.customer_name}. Votre commande est confirmée pour livraison vers ${currentOrder.district}.`
+                    : 'Votre commande est bien enregistrée. Envoyez le récapitulatif à Bruno sur WhatsApp pour confirmer la livraison et le règlement (Mobile Money ou à la livraison).'}
                 </p>
               </div>
 
@@ -285,51 +279,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Actions sur la même commande (jamais de doublon) */}
               <div className="mt-6 space-y-2.5">
-                {currentOrder.status !== 'payee' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleRetrySameOrder}
-                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#181B22] py-3.5 text-xs font-medium text-white hover:bg-[#2A2F3B] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Réessayer le paiement ({currentOrder.ref})
-                    </button>
-
-                    <a
-                      href={buildOrderWhatsAppUrl(currentOrder)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-2 rounded-full border border-[#D3D9E2] bg-white py-3 text-xs font-medium text-[#16181D] hover:border-[#181B22]"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Finaliser sur WhatsApp
-                    </a>
-                  </>
-                )}
-
-                {currentOrder.status === 'en_attente' && (
-                  <div className="pt-2 flex items-center justify-center gap-2 text-[11px] text-[#5F6572]">
-                    <span>Simulation locale :</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateLocalStatus('payee')}
-                      className="underline hover:text-[#16181D] cursor-pointer"
-                    >
-                      Marquer payée
-                    </button>
-                    <span>·</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateLocalStatus('echouee')}
-                      className="underline hover:text-[#16181D] cursor-pointer"
-                    >
-                      Simuler échec
-                    </button>
-                  </div>
-                )}
+                <a
+                  href={buildOrderWhatsAppUrl(currentOrder)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#181B22] py-3.5 text-xs font-medium text-white hover:bg-[#2A2F3B]"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Envoyer ma commande sur WhatsApp
+                </a>
 
                 <button
                   type="button"
@@ -349,15 +308,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 Votre panier est vide
               </p>
               <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#5F6572]">
-                Explorez nos calibres automatiques, chronographes et pièces squelettes pour
-                sélectionner votre prochaine montre.
+                Parcourez notre catalogue de montres pour choisir votre prochain modèle.
               </p>
               <button
                 type="button"
                 onClick={onClose}
                 className="mt-6 rounded-full bg-[#181B22] px-6 py-3 text-xs font-medium text-white hover:bg-[#2A2F3B] cursor-pointer"
               >
-                Découvrir la collection
+                Découvrir la boutique
               </button>
             </div>
           ) : step === 'bag' ? (
@@ -371,7 +329,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     src={item.finish.previewImage || item.watch.image}
                     alt={item.watch.name}
                     referrerPolicy="no-referrer"
-                    className="h-24 w-20 shrink-0 rounded-xl bg-[#ECEFF3] object-cover"
+                    className="h-24 w-20 shrink-0 rounded-xl bg-[#ECEFF3] object-contain p-1.5"
                     style={{ filter: item.finish.imageFilter || 'none' }}
                   />
                   <div className="flex flex-1 flex-col justify-between min-w-0">
@@ -390,7 +348,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       </div>
                       <p className="mt-0.5 text-xs text-[#5F6572] truncate">
-                        Couleur : {item.finish.label} · {item.finish.strapName}
+                        Couleur : {item.finish.label}
                       </p>
                     </div>
 
@@ -445,9 +403,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   id="co-name"
                   type="text"
                   required
+                  maxLength={120}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Ezéchiel Zomakpè"
+                  placeholder="Votre nom et prénom"
                   className="mt-1.5 w-full rounded-xl border border-[#D8DEE7] bg-white px-3.5 py-2.5 text-sm text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D]"
                 />
               </div>
@@ -476,6 +435,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     id="co-district"
                     type="text"
                     required
+                    maxLength={120}
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
                     placeholder="Cotonou, Haie Vive"
@@ -489,6 +449,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <input
                     id="co-email"
                     type="email"
+                    maxLength={160}
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="client@exemple.bj"
@@ -505,9 +466,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   id="co-addr"
                   type="text"
                   required
+                  maxLength={300}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Rue 412, face pharmacie..."
+                  placeholder="Rue, quartier, repère proche..."
                   className="mt-1.5 w-full rounded-xl border border-[#D8DEE7] bg-white px-3.5 py-2.5 text-sm text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D]"
                 />
               </div>
@@ -519,6 +481,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <input
                   id="co-note"
                   type="text"
+                  maxLength={500}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Disponibilité horaire, emballage cadeau..."
@@ -526,59 +489,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2">
-                <span className="block text-xs font-medium text-[#16181D]">Mode de règlement</span>
-                <div className="mt-2 grid grid-cols-1 gap-2">
-                  <label
-                    className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-xs cursor-pointer ${
-                      paymentMethod === 'fedapay'
-                        ? 'border-[#181B22] bg-white text-[#16181D]'
-                        : 'border-[#DFE4EC] bg-white/60 text-[#5F6572]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={paymentMethod === 'fedapay'}
-                      onChange={() => setPaymentMethod('fedapay')}
-                      className="mt-0.5 accent-[#181B22]"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#16181D] flex items-center gap-1.5">
-                        <CreditCard className="h-3.5 w-3.5" />
-                        Paiement en ligne sécurisé
-                      </span>
-                      <span className="block text-[11px] text-[#5F6572] mt-0.5">
-                        Mobile Money MTN / Moov / Celtiis &amp; Carte bancaire
-                      </span>
-                    </div>
-                  </label>
-
-                  <label
-                    className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-xs cursor-pointer ${
-                      paymentMethod === 'whatsapp'
-                        ? 'border-[#181B22] bg-white text-[#16181D]'
-                        : 'border-[#DFE4EC] bg-white/60 text-[#5F6572]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={paymentMethod === 'whatsapp'}
-                      onChange={() => setPaymentMethod('whatsapp')}
-                      className="mt-0.5 accent-[#181B22]"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#16181D] flex items-center gap-1.5">
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        Finaliser sur WhatsApp (option secondaire)
-                      </span>
-                      <span className="block text-[11px] text-[#5F6572] mt-0.5">
-                        Validation directe avec Bruno
-                      </span>
-                    </div>
-                  </label>
+              <div className="rounded-xl border border-[#DFE4EC] bg-white p-3.5 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-[#16181D]">
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  Validation directe avec Bruno sur WhatsApp
                 </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#5F6572]">
+                  Votre commande est enregistrée avec une référence unique. Vous confirmez ensuite
+                  la livraison et le règlement (Mobile Money MTN / Moov / Celtiis ou paiement à la
+                  livraison) directement avec Bruno.
+                </p>
               </div>
             </form>
           )}
@@ -630,18 +550,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   disabled={submitting}
                   className="flex-1 rounded-full bg-[#181B22] py-3.5 text-xs font-medium text-white hover:bg-[#2A2F3B] disabled:opacity-60 cursor-pointer"
                 >
-                  {submitting
-                    ? 'Validation...'
-                    : paymentMethod === 'fedapay'
-                    ? `Payer en ligne · ${formatPriceEur(total)}`
-                    : `Commander sur WhatsApp · ${formatPriceEur(total)}`}
+                  {submitting ? 'Enregistrement...' : `Confirmer la commande · ${formatPriceEur(total)}`}
                 </button>
               </div>
             )}
 
             <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#5F6572]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#16181D]" />
-              Livraison offerte dès 30 000 FCFA · Cotonou 24h
+              Livraison offerte dès {formatPriceEur(freeShippingThreshold)} · Cotonou 24h
             </p>
           </div>
         )}

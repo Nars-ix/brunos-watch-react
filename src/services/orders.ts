@@ -55,7 +55,62 @@ export interface OrderRecord {
   payment_url?: string;
 }
 
-const ORDERS_STORAGE_KEY = 'brunos_watch_orders_v1';
+export interface ShopDeliverySettings {
+  deliveryFeeFcfa: number;
+  freeDeliveryThresholdFcfa: number;
+}
+
+interface StoredOrderMeta {
+  ref: string;
+  status: OrderStatus;
+  created_at: string;
+}
+
+const LEGACY_ORDERS_STORAGE_KEY = 'brunos_watch_orders_v1';
+const ORDERS_META_STORAGE_KEY = 'brunos_watch_orders_meta_v2';
+
+const DEFAULT_DELIVERY_SETTINGS: ShopDeliverySettings = {
+  deliveryFeeFcfa: 1500,
+  freeDeliveryThresholdFcfa: 30000,
+};
+
+let cachedDeliverySettings: ShopDeliverySettings | null = null;
+
+// Nettoie l'ancienne clé contenant des données personnelles en clair
+if (typeof window !== 'undefined') {
+  try {
+    window.localStorage.removeItem(LEGACY_ORDERS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function loadShopDeliverySettings(): Promise<ShopDeliverySettings> {
+  if (cachedDeliverySettings) return cachedDeliverySettings;
+
+  const sb = getSupabaseClient();
+  if (isSupabaseConfigured && sb) {
+    try {
+      const { data } = await sb
+        .from('shop_settings')
+        .select('delivery_fee_fcfa, free_delivery_threshold_fcfa')
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (data) {
+        cachedDeliverySettings = {
+          deliveryFeeFcfa: Number(data.delivery_fee_fcfa) || 0,
+          freeDeliveryThresholdFcfa: Number(data.free_delivery_threshold_fcfa) || 0,
+        };
+        return cachedDeliverySettings;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return DEFAULT_DELIVERY_SETTINGS;
+}
 
 /**
  * Normalise le numéro de téléphone béninois :
@@ -129,33 +184,53 @@ export function buildOrderWhatsAppUrl(order: OrderRecord): string {
   return buildWhatsAppUrl(msg);
 }
 
-function readStoredOrders(): Record<string, OrderRecord> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, OrderRecord>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeStoredOrders(orders: Record<string, OrderRecord>): void {
+function saveOrderMeta(ref: string, status: OrderStatus, createdAt: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+    const raw = window.localStorage.getItem(ORDERS_META_STORAGE_KEY);
+    const list: StoredOrderMeta[] = raw ? (JSON.parse(raw) as StoredOrderMeta[]) : [];
+    const filtered = list.filter((item) => item.ref !== ref).slice(0, 9);
+    filtered.unshift({ ref, status, created_at: createdAt });
+    window.localStorage.setItem(ORDERS_META_STORAGE_KEY, JSON.stringify(filtered));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function generateOrderRef(): string {
+function generateSecureOrderRef(): string {
   const yearShort = new Date().getFullYear().toString().slice(-2);
-  const rand = Math.floor(100000 + Math.random() * 900000);
-  return `CMD-${yearShort}-${rand}`;
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `CMD-${yearShort}-${hex}`;
+}
+
+interface RpcOrderResponse {
+  ref: string;
+  status: OrderStatus;
+  payment_method: PaymentMethod;
+  customer_name?: string;
+  customer_phone?: string;
+  district: string;
+  address?: string;
+  customer_email?: string | null;
+  note?: string | null;
+  items: OrderItemSnapshot[];
+  subtotal_fcfa: number;
+  delivery_fee_fcfa: number;
+  total_fcfa: number;
+  created_at: string;
 }
 
 /**
- * Crée une commande en vérifiant la disponibilité et en recalculant les prix côté serveur (ou fallback catalogue local).
+ * Crée une commande via la RPC serveur `create_order` (recalcul strict des prix,
+ * contrôle de disponibilité, statut forcé `en_attente`, anti-spam).
  */
 export async function createOrder(payload: CreateOrderPayload): Promise<OrderRecord> {
   const customerName = payload.customer_name.trim();
@@ -175,111 +250,48 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderRec
 
   const sb = getSupabaseClient();
   if (isSupabaseConfigured && sb) {
-    const watchIds = payload.items
-      .map((l) => Number(l.watch_id))
-      .filter((n) => Number.isFinite(n));
-
-    const [{ data: dbWatches }, { data: dbSettings }] = await Promise.all([
-      sb.from('watches').select('id, name, slug, price, is_available').in('id', watchIds),
-      sb.from('shop_settings').select('delivery_fee_fcfa, free_delivery_threshold_fcfa').eq('id', 1).maybeSingle(),
-    ]);
-
-    let subtotal = 0;
-    const validatedItems: OrderItemSnapshot[] = [];
-
-    for (const line of payload.items) {
-      const dbWatch = (dbWatches || []).find((w) => String(w.id) === String(line.watch_id));
-      if (!dbWatch) {
-        throw new Error(`Modèle introuvable : ${line.watch_id}`);
-      }
-      if (!dbWatch.is_available) {
-        throw new Error(`Le modèle ${dbWatch.name} est actuellement indisponible.`);
-      }
-      const qty = Math.min(5, Math.max(1, Math.floor(line.quantity || 1)));
-      const unitPrice = Number(dbWatch.price) || 0;
-      const lineTotal = unitPrice * qty;
-      subtotal += lineTotal;
-      validatedItems.push({
-        watch_id: String(dbWatch.id),
-        reference: String(dbWatch.slug || dbWatch.id).toUpperCase(),
-        name: dbWatch.name,
+    const { data, error } = await sb.rpc('create_order', {
+      p_customer_name: customerName,
+      p_customer_phone: formattedPhone,
+      p_district: district,
+      p_address: address,
+      p_customer_email: payload.customer_email?.trim() || null,
+      p_note: payload.note?.trim() || null,
+      p_payment_method: payload.payment_method,
+      p_items: payload.items.map((line) => ({
+        watch_id: line.watch_id,
         color_name: line.color_name || 'Standard',
-        quantity: qty,
-        unit_price_eur: unitPrice,
-        line_total_eur: lineTotal,
-      });
-    }
-
-    const fee = dbSettings?.delivery_fee_fcfa ?? 1500;
-    const threshold = dbSettings?.free_delivery_threshold_fcfa ?? 30000;
-    const deliveryFee = subtotal === 0 || subtotal >= threshold ? 0 : fee;
-    const total = subtotal + deliveryFee;
-    const ref = generateOrderRef();
-
-    const { error: insertErr } = await sb.from('orders').insert({
-      ref,
-      status: 'en_attente',
-      payment_method: payload.payment_method,
-      customer_name: customerName,
-      customer_phone: formattedPhone,
-      district,
-      address,
-      customer_email: payload.customer_email?.trim() || null,
-      note: payload.note?.trim() || null,
-      items: validatedItems,
-      subtotal_fcfa: subtotal,
-      delivery_fee_fcfa: deliveryFee,
-      total_fcfa: total,
+        quantity: Math.min(5, Math.max(1, Math.floor(line.quantity || 1))),
+      })),
     });
 
-    if (insertErr) {
-      throw new Error(`Impossible d'enregistrer la commande : ${insertErr.message}`);
+    if (error || !data) {
+      throw new Error(error?.message || "Impossible d'enregistrer la commande.");
     }
 
+    const row = data as unknown as RpcOrderResponse;
     const record: OrderRecord = {
-      ref,
-      status: 'en_attente',
-      payment_method: payload.payment_method,
-      customer_name: customerName,
-      customer_phone: formattedPhone,
-      district,
-      address,
-      customer_email: payload.customer_email?.trim() || undefined,
-      note: payload.note?.trim() || undefined,
-      items: validatedItems,
-      subtotal_eur: subtotal,
-      delivery_fee_eur: deliveryFee,
-      total_eur: total,
-      created_at: new Date().toISOString(),
+      ref: row.ref,
+      status: row.status,
+      payment_method: row.payment_method,
+      customer_name: row.customer_name || customerName,
+      customer_phone: row.customer_phone || formattedPhone,
+      district: row.district,
+      address: row.address || address,
+      customer_email: row.customer_email || undefined,
+      note: row.note || undefined,
+      items: Array.isArray(row.items) ? row.items : [],
+      subtotal_eur: Number(row.subtotal_fcfa) || 0,
+      delivery_fee_eur: Number(row.delivery_fee_fcfa) || 0,
+      total_eur: Number(row.total_fcfa) || 0,
+      created_at: row.created_at || new Date().toISOString(),
     };
 
-    const orders = readStoredOrders();
-    orders[ref] = record;
-    writeStoredOrders(orders);
+    saveOrderMeta(record.ref, record.status, record.created_at);
     return record;
   }
 
-  const apiBase = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
-  if (apiBase) {
-    const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/orders/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...payload,
-        customer_name: customerName,
-        customer_phone: formattedPhone,
-        district,
-        address,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error || 'Impossible de créer la commande.');
-    }
-    return data as OrderRecord;
-  }
-
-  // Source de vérité catalogue local (le client n'envoie que watch_id, color_name, quantity)
+  // Fallback local uniquement si Supabase n'est pas configuré en développement
   let subtotal = 0;
   const validatedItems: OrderItemSnapshot[] = [];
 
@@ -309,13 +321,16 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderRec
     });
   }
 
-  const deliveryFee = subtotal === 0 || subtotal >= 30000 ? 0 : 1500;
+  const deliveryFee =
+    subtotal === 0 || subtotal >= DEFAULT_DELIVERY_SETTINGS.freeDeliveryThresholdFcfa
+      ? 0
+      : DEFAULT_DELIVERY_SETTINGS.deliveryFeeFcfa;
   const total = subtotal + deliveryFee;
-  const ref = generateOrderRef();
+  const ref = generateSecureOrderRef();
 
   const record: OrderRecord = {
     ref,
-    status: payload.payment_method === 'fedapay' ? 'en_attente' : 'en_attente',
+    status: 'en_attente',
     payment_method: payload.payment_method,
     customer_name: customerName,
     customer_phone: formattedPhone,
@@ -330,59 +345,50 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderRec
     created_at: new Date().toISOString(),
   };
 
-  const orders = readStoredOrders();
-  orders[ref] = record;
-  writeStoredOrders(orders);
-
+  saveOrderMeta(record.ref, record.status, record.created_at);
   return record;
 }
 
-export async function fetchOrderStatus(ref: string): Promise<OrderRecord | null> {
+/**
+ * Récupère le statut d'une commande via la RPC `get_order_status(ref, phone)`.
+ * Ne divulgue jamais les autres commandes ni les coordonnées complètes.
+ */
+export async function fetchOrderStatus(
+  ref: string,
+  phone: string,
+  existing?: OrderRecord | null
+): Promise<OrderRecord | null> {
   const sb = getSupabaseClient();
   if (isSupabaseConfigured && sb) {
     try {
-      const { data } = await sb.from('orders').select('*').eq('ref', ref).maybeSingle();
-      if (data) {
+      const { data, error } = await sb.rpc('get_order_status', {
+        p_ref: ref,
+        p_phone: phone,
+      });
+
+      if (!error && data) {
+        const row = data as unknown as RpcOrderResponse;
+        saveOrderMeta(row.ref, row.status, row.created_at);
         return {
-          ref: data.ref,
-          status: data.status,
-          payment_method: data.payment_method,
-          customer_name: data.customer_name,
-          customer_phone: data.customer_phone,
-          district: data.district,
-          address: data.address,
-          customer_email: data.customer_email || undefined,
-          note: data.note || undefined,
-          items: (data.items as OrderItemSnapshot[]) || [],
-          subtotal_eur: data.subtotal_fcfa,
-          delivery_fee_eur: data.delivery_fee_fcfa,
-          total_eur: data.total_fcfa,
-          created_at: data.created_at,
+          ref: row.ref,
+          status: row.status,
+          payment_method: row.payment_method,
+          customer_name: existing?.customer_name || '',
+          customer_phone: existing?.customer_phone || phone,
+          district: row.district,
+          address: existing?.address || '',
+          customer_email: existing?.customer_email,
+          note: existing?.note,
+          items: Array.isArray(row.items) ? row.items : [],
+          subtotal_eur: Number(row.subtotal_fcfa) || 0,
+          delivery_fee_eur: Number(row.delivery_fee_fcfa) || 0,
+          total_eur: Number(row.total_fcfa) || 0,
+          created_at: row.created_at,
         };
       }
     } catch {
-      // Fallback below
+      return null;
     }
   }
-  const apiBase = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
-  if (apiBase) {
-    try {
-      const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/orders/${encodeURIComponent(ref)}/status/`);
-      if (res.ok) return (await res.json()) as OrderRecord;
-    } catch {
-      // Fallback to local storage
-    }
-  }
-  const orders = readStoredOrders();
-  return orders[ref] || null;
-}
-
-export function updateLocalOrderStatus(ref: string, status: OrderStatus): OrderRecord | null {
-  const orders = readStoredOrders();
-  const existing = orders[ref];
-  if (!existing) return null;
-  const updated: OrderRecord = { ...existing, status };
-  orders[ref] = updated;
-  writeStoredOrders(orders);
-  return updated;
+  return existing || null;
 }

@@ -85,12 +85,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
   const sb = getSupabaseClient();
   const [session, setSession] = useState<Session | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState<boolean | null>(null);
 
   // Login form
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockUntil, setLockUntil] = useState<number>(0);
 
   // Dashboard state
   const [tab, setTab] = useState<AdminTab>('watches');
@@ -119,6 +122,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
   const [newColorHex, setNewColorHex] = useState('#181B22');
   const [newColorImgUrl, setNewColorImgUrl] = useState('');
 
+  // Empêche l'indexation de l'espace d'administration par les moteurs de recherche
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.appendChild(meta);
+    return () => {
+      document.head.removeChild(meta);
+    };
+  }, []);
+
   useEffect(() => {
     if (!sb) {
       setAuthChecked(true);
@@ -130,11 +144,39 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
     });
     const { data: listener } = sb.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      if (!nextSession) {
+        setIsAdminUser(null);
+      }
     });
     return () => {
       listener.subscription.unsubscribe();
     };
   }, [sb]);
+
+  // Vérification serveur du rôle administrateur (table public.admins)
+  useEffect(() => {
+    if (!sb || !session) {
+      setIsAdminUser(null);
+      return;
+    }
+    let active = true;
+    setIsAdminUser(null);
+    Promise.resolve(sb.rpc('is_admin'))
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setIsAdminUser(false);
+          return;
+        }
+        setIsAdminUser(Boolean(data));
+      })
+      .catch(() => {
+        if (active) setIsAdminUser(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sb, session]);
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
@@ -176,21 +218,37 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
   }, [sb, session, colorWatch]);
 
   useEffect(() => {
-    if (session) {
+    if (session && isAdminUser === true) {
       loadAll();
     }
-  }, [session, loadAll]);
+  }, [session, isAdminUser, loadAll]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sb) return;
+    if (Date.now() < lockUntil) {
+      const secs = Math.ceil((lockUntil - Date.now()) / 1000);
+      setAuthError(`Trop de tentatives échouées. Réessayez dans ${secs} s.`);
+      return;
+    }
     setAuthError(null);
     setAuthLoading(true);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     setAuthLoading(false);
     if (error) {
-      setAuthError('Identifiants incorrects ou compte non autorisé.');
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      if (nextFails >= 5) {
+        setLockUntil(Date.now() + 30000);
+        setFailedAttempts(0);
+        setAuthError('Trop de tentatives échouées. Patientez 30 secondes avant de réessayer.');
+      } else {
+        setAuthError('Identifiants incorrects ou compte non autorisé.');
+      }
+      return;
     }
+    setFailedAttempts(0);
+    setLockUntil(0);
   };
 
   const handleLogout = async () => {
@@ -361,10 +419,41 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
     );
   }
 
-  if (!authChecked) {
+  if (!authChecked || (session && isAdminUser === null)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bezel)] text-sm text-[#5F6572]">
-        Chargement de l'espace administration...
+        Vérification des droits d'administration...
+      </div>
+    );
+  }
+
+  if (session && isAdminUser === false) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bezel)] px-4 py-12">
+        <div className="w-full max-w-md rounded-3xl border border-[#DCE1E9] bg-white p-8 shadow-lg">
+          <h1 className="font-display text-3xl font-semibold text-[#16181D]">Accès refusé</h1>
+          <p className="mt-2 text-xs leading-relaxed text-[#5F6572]">
+            Le compte connecté ({session.user.email}) ne figure pas dans la table{' '}
+            <code className="rounded bg-[#F5F6F8] px-1.5 py-0.5">public.admins</code>. Ajoutez-le
+            depuis l'éditeur SQL Supabase ou déconnectez-vous.
+          </p>
+          <div className="mt-6 flex gap-3">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex-1 rounded-full bg-[#181B22] py-3 text-xs font-medium text-white hover:bg-[#2A2F3B] cursor-pointer"
+            >
+              Se déconnecter
+            </button>
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="rounded-full border border-[#D8DEE7] bg-white px-5 py-3 text-xs font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
+            >
+              Retour au site
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

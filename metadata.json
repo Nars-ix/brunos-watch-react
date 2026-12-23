@@ -1,6 +1,5 @@
 {
-  "name": "ORVÉ — Haute Horlogerie & Montres Mécaniques",
-  "description": "Boutique en ligne ORVÉ : montres automatiques, chronographes et calibres squelettes à l'esthétique orchidée et titane brossé.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Bruno's Watch — Boutique de montres au Bénin",
+  "description": "Montres homme, femme et mixtes disponibles à Cotonou et livrées partout au Bénin.",
+  "requestFramePermissions": []
 }

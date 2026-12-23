@@ -3,6 +3,7 @@ build/
 dist/
 coverage/
 .aistudio/
+photos_exemple/
 .DS_Store
 *.log
 .env*
