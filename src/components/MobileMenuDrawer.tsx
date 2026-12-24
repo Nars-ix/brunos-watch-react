@@ -44,7 +44,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-[#16181D]/45 backdrop-blur-sm md:hidden"
+      className="backdrop-enter fixed inset-0 z-50 flex justify-start bg-[#16181D]/45 backdrop-blur-sm md:hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Menu de navigation mobile"
@@ -53,7 +53,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
       <aside
         data-native-scroll="true"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-sm flex-col justify-between bg-[#F7F8FA] border-r border-[#DCE1E9] shadow-2xl overflow-y-auto"
+        className="drawer-enter-left flex h-full w-full max-w-sm flex-col justify-between bg-[#F7F8FA] border-r border-[#DCE1E9] shadow-2xl overflow-y-auto"
       >
         <div>
           {/* Top Header */}

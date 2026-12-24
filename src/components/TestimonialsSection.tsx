@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Star } from 'lucide-react';
 import { buildDefaultWhatsAppUrl } from '../services/orders';
+import { useRevealOnScroll } from '../utils/reveal';
 
 interface TestimonialsSectionProps {
   isMobile: boolean;
@@ -37,14 +38,21 @@ const REVIEWS = [
   },
 ];
 
-export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ isMobile }) => {
+export const TestimonialsSection: React.FC<TestimonialsSectionProps> = () => {
+  const { ref, visible } = useRevealOnScroll<HTMLElement>(0.1);
+
   return (
     <section
+      ref={ref}
       aria-label="Avis de nos clients au Bénin"
       className="w-full py-14 sm:py-12 lg:py-14"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-10 lg:px-14">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div
+          className={`reveal-up flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between ${
+            visible ? 'is-visible' : ''
+          }`}
+        >
           <div className="max-w-xl">
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#343C5C]">
               Retours clients · Cotonou &amp; Bénin
@@ -74,10 +82,13 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ isMobi
         </div>
 
         <div className="mt-8 sm:mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
-          {REVIEWS.map((review) => (
+          {REVIEWS.map((review, idx) => (
             <article
               key={review.name}
-              className="flex flex-col justify-between rounded-3xl border border-[#DFE4EC] bg-white p-6 sm:p-7 shadow-[0_12px_30px_-24px_rgba(22,24,29,0.22)]"
+              style={{ '--reveal-delay': `${80 + idx * 75}ms` } as React.CSSProperties}
+              className={`reveal-up flex flex-col justify-between rounded-3xl border border-[#DFE4EC] bg-white p-6 sm:p-7 shadow-[0_12px_30px_-24px_rgba(22,24,29,0.22)] hover:-translate-y-1 transition-all duration-300 ${
+                visible ? 'is-visible' : ''
+              }`}
             >
               <div>
                 <div className="flex items-center gap-1 text-[#D4A024]" aria-label="5 étoiles sur 5">

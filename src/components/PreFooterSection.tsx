@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowRight, ShieldCheck, Truck } from 'lucide-react';
+import { useRevealOnScroll } from '../utils/reveal';
 
 interface PreFooterSectionProps {
   onOpenBoutique: () => void;
@@ -10,8 +11,11 @@ export const PreFooterSection: React.FC<PreFooterSectionProps> = ({
   onOpenBoutique,
   isMobile,
 }) => {
+  const { ref, visible } = useRevealOnScroll<HTMLElement>(0.1);
+
   return (
     <section
+      ref={ref}
       aria-label="Découvrir la collection"
       className="w-full"
       style={{
@@ -19,7 +23,9 @@ export const PreFooterSection: React.FC<PreFooterSectionProps> = ({
       }}
     >
       <div
-        className="relative overflow-hidden rounded-none bg-[#12151C] md:rounded-[40px] md:bg-[var(--panel)]"
+        className={`reveal-up relative overflow-hidden rounded-none bg-[#12151C] md:rounded-[40px] md:bg-[var(--panel)] ${
+          visible ? 'is-visible' : ''
+        }`}
         style={{
           margin: isMobile ? 0 : '0 calc(16 * var(--u))',
         }}

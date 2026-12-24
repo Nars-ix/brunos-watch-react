@@ -259,10 +259,11 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                     )}
                     {displayImage ? (
                       <img
+                        key={displayImage}
                         src={displayImage}
                         alt={`${watch.name} — ${activeFinish.label}`}
                         referrerPolicy="no-referrer"
-                        className={`h-full w-full object-contain p-5 sm:p-7 transition-all duration-300 ${
+                        className={`img-fade-in h-full w-full object-contain p-5 sm:p-7 ${
                           !isAvailable ? 'opacity-45 grayscale' : ''
                         }`}
                         style={{

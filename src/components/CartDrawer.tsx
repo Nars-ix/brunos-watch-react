@@ -187,7 +187,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#16181D]/40 backdrop-blur-sm"
+      className="backdrop-enter fixed inset-0 z-50 flex justify-end bg-[#16181D]/40 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Panier Bruno's Watch"
@@ -196,7 +196,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       <aside
         data-native-scroll="true"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col bg-[#F7F8FA] shadow-2xl border-l border-[#DCE1E9]"
+        className="drawer-enter-right flex h-full w-full max-w-md flex-col bg-[#F7F8FA] shadow-2xl border-l border-[#DCE1E9]"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#DFE4EC] px-6 py-5">

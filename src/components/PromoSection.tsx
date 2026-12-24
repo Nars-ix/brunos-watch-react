@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowRight, Clock, Tag } from 'lucide-react';
 import { formatPriceEur, WatchProduct } from '../data/watches';
 import { useDbCatalog } from '../services/catalog';
+import { useRevealOnScroll } from '../utils/reveal';
 
 interface PromoSectionProps {
   onSelectWatch: (watch: WatchProduct) => void;
@@ -13,6 +14,7 @@ export const PromoSection: React.FC<PromoSectionProps> = ({
   onOpenPromoBoutique,
 }) => {
   const { watches, globalPromo } = useDbCatalog();
+  const { ref, visible } = useRevealOnScroll<HTMLElement>(0.08);
 
   const featuredPromos = useMemo(() => {
     const distinct = watches.filter(
@@ -38,8 +40,9 @@ export const PromoSection: React.FC<PromoSectionProps> = ({
   return (
     <section
       id="section-promotions"
+      ref={ref}
       aria-label="Promotions Bruno's Watch"
-      className="w-full py-10 sm:py-14"
+      className={`reveal-up w-full py-10 sm:py-14 ${visible ? 'is-visible' : ''}`}
     >
       <div className="mx-auto max-w-[1320px] px-4 sm:px-8 lg:px-12 space-y-6">
         {/* Bandeau Promotion Générale (affiché uniquement si la promo globale est active) */}

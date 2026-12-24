@@ -8,7 +8,7 @@
   min-height: 480px;
   overflow: hidden;
   border-radius: 28px;
-  background: #E8ECF3;
+  background: var(--panel, #F5F6F8);
   color: #0F1722;
   user-select: none;
 }

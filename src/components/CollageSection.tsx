@@ -4,7 +4,7 @@ import rolexStoneImg from '../assets/images/collage_rolex_submariner_stone.webp'
 import tissotStoneImg from '../assets/images/collage_tissot_prx_stone.webp';
 import { WatchProduct } from '../data/watches';
 import { useDbCatalog } from '../services/catalog';
-import { fadeInEl, prefersReducedMotion, runStripReveal } from '../utils/motion';
+import { prefersReducedMotion, runStripReveal } from '../utils/motion';
 import { getWatchSlug } from '../utils/seo';
 
 interface CollageSectionProps {
@@ -13,6 +13,28 @@ interface CollageSectionProps {
 }
 
 const OUTLINED_WORD = 'CALIBRE';
+const EASE_OUT_EXPO = 'cubic-bezier(.16, 1, .3, 1)';
+
+function revealSlideUp(el: HTMLElement | null, delay = 0, duration = 480): Animation | null {
+  if (!el) return null;
+  el.classList.remove('hidden-until-animated');
+  if (prefersReducedMotion() || typeof el.animate !== 'function') {
+    el.style.opacity = '1';
+    return null;
+  }
+  return el.animate(
+    [
+      { opacity: 0, transform: 'translate3d(0, 22px, 0)' },
+      { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+    ],
+    {
+      duration,
+      delay,
+      easing: EASE_OUT_EXPO,
+      fill: 'both',
+    }
+  );
+}
 
 export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, isMobile }) => {
   const { watches } = useDbCatalog();
@@ -53,7 +75,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
     [watches]
   );
 
-  // Fit CALIBRE letter-spacing dynamically to the actual panel width
+  // Ajuste l'espacement du mot CALIBRE à la largeur réelle du cadre
   useEffect(() => {
     const updateSpacing = () => {
       const el = wordRef.current;
@@ -83,6 +105,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
     return () => window.removeEventListener('resize', updateSpacing);
   }, [isMobile]);
 
+  // Révélation rapide dès l'entrée de la section dans l'écran
   useEffect(() => {
     const revealAllInstant = () => {
       [
@@ -109,7 +132,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
     }
 
     let cleanupStrip: (() => void) | null = null;
-    const timers: number[] = [];
+    const animations: Animation[] = [];
 
     const trigger = () => {
       if (triggeredRef.current) return;
@@ -117,51 +140,112 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
 
       if (centerPhotoRef.current) {
         cleanupStrip = runStripReveal(centerPhotoRef.current, {
-          duration: 1400,
+          duration: 620,
           pitchPx: 22,
         });
       }
 
-      timers.push(
-        window.setTimeout(() => {
-          fadeInEl(wordRef.current, 140, 0);
-        }, 420)
-      );
-
-      timers.push(
-        window.setTimeout(() => {
-          fadeInEl(leftCardRef.current, 260, 0);
-          fadeInEl(rightCardRef.current, 260, 40);
-          fadeInEl(topParaRef.current, 260, 80);
-          fadeInEl(botParaRef.current, 260, 120);
-        }, 560)
-      );
-    };
-
-    const checkTrigger = () => {
-      if (triggeredRef.current) return;
-      const sec = sectionRef.current;
-      if (!sec) return;
-      const rect = sec.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const settled = rect.top <= vh * 0.25 && rect.bottom >= vh * 0.35;
-      const wholeOnScreen = rect.top >= 0 && rect.bottom <= vh;
-      if (settled || wholeOnScreen) {
-        trigger();
+      if (wordRef.current) {
+        wordRef.current.classList.remove('hidden-until-animated');
+        if (typeof wordRef.current.animate === 'function') {
+          animations.push(
+            wordRef.current.animate(
+              [
+                { opacity: 0, transform: 'scale(0.985)' },
+                { opacity: 1, transform: 'scale(1)' },
+              ],
+              { duration: 380, delay: 80, easing: EASE_OUT_EXPO, fill: 'both' }
+            )
+          );
+        } else {
+          wordRef.current.style.opacity = '1';
+        }
       }
+
+      const a1 = revealSlideUp(leftCardRef.current, 110, 480);
+      const a2 = revealSlideUp(rightCardRef.current, 160, 480);
+      const a3 = revealSlideUp(topParaRef.current, 200, 440);
+      const a4 = revealSlideUp(botParaRef.current, 240, 440);
+      [a1, a2, a3, a4].forEach((a) => {
+        if (a) animations.push(a);
+      });
     };
 
-    checkTrigger();
-    window.addEventListener('scroll', checkTrigger, { passive: true });
-    window.addEventListener('resize', checkTrigger);
+    const sec = sectionRef.current;
+    if (!sec) return;
+
+    // Vérification immédiate si la section est déjà partiellement visible
+    const rect = sec.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.92 && rect.bottom > 40) {
+      trigger();
+      return () => {
+        animations.forEach((a) => a.cancel());
+        if (cleanupStrip) cleanupStrip();
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          trigger();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    observer.observe(sec);
 
     return () => {
-      window.removeEventListener('scroll', checkTrigger);
-      window.removeEventListener('resize', checkTrigger);
-      timers.forEach((t) => clearTimeout(t));
+      observer.disconnect();
+      animations.forEach((a) => a.cancel());
       if (cleanupStrip) cleanupStrip();
     };
   }, []);
+
+  // Parallaxe douce synchronisée au scroll sur desktop (propriété CSS `translate` indépendante)
+  useEffect(() => {
+    if (isMobile || prefersReducedMotion()) return;
+    let rafId = 0;
+
+    const updateParallax = () => {
+      rafId = 0;
+      const sec = sectionRef.current;
+      if (!sec) return;
+      const rect = sec.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      if (rect.bottom < 0 || rect.top > vh) return;
+
+      // progress ∈ [-1, 1] autour du centre de la section
+      const centerOffset = (rect.top + rect.height / 2 - vh / 2) / (vh / 2 + rect.height / 2);
+      const clamped = Math.max(-1, Math.min(1, centerOffset));
+
+      if (leftCardRef.current) {
+        leftCardRef.current.style.translate = `0px ${(clamped * 18).toFixed(1)}px`;
+      }
+      if (rightCardRef.current) {
+        rightCardRef.current.style.translate = `0px ${(-clamped * 18).toFixed(1)}px`;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateParallax);
+      }
+    };
+
+    updateParallax();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (leftCardRef.current) leftCardRef.current.style.translate = '';
+      if (rightCardRef.current) rightCardRef.current.style.translate = '';
+    };
+  }, [isMobile]);
 
   return (
     <section
@@ -184,7 +268,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
             type="button"
             onClick={() => leftWatch && onSelectWatch(leftWatch)}
             aria-label={`Découvrir ${leftWatch?.name || 'Tissot PRX Powermatic 80 Bleu Glacier'}`}
-            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="hidden-until-animated group absolute overflow-hidden cursor-pointer will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             style={{
               left: isMobile ? 'calc(14 * var(--u))' : '5.5%',
               top: isMobile ? 'calc(142 * var(--u))' : '14%',
@@ -228,7 +312,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
             type="button"
             onClick={() => rightWatch && onSelectWatch(rightWatch)}
             aria-label={`Découvrir ${rightWatch?.name || 'Omega Speedmaster Moonwatch Professional'}`}
-            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="hidden-until-animated group absolute overflow-hidden cursor-pointer will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             style={{
               left: isMobile ? 'calc(24 * var(--u))' : 'auto',
               right: isMobile ? 'auto' : '5.5%',

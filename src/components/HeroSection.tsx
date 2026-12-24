@@ -101,11 +101,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       aria-label="Présentation Haute Allure Bruno's Watch"
       style={{ '--m': `url(${HERO_CONTENT.watch.src})` } as React.CSSProperties}
     >
-      {/* Radial panel backdrop */}
+      {/* Même dégradé ciel -> panneau clair que la Boutique pour contraster avec Nos marques */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
-          background: 'radial-gradient(ellipse at 50% 58%, #fff 0%, #f1f4f8 38%, #e6eaf1 75%)',
+          background:
+            'linear-gradient(180deg, var(--sky-top) 0%, var(--panel) 24%, var(--panel) 100%)',
         }}
       />
 

@@ -379,6 +379,10 @@ export default function App() {
         </main>
       ) : (
         <Suspense fallback={<PageFallback />}>
+          <div
+            key={`${route.view}-${route.view === 'product' ? route.slug : route.view === 'legal' ? route.kind : ''}`}
+            className="page-enter"
+          >
           {route.view === 'boutique' ? (
             <main>
               <BoutiquePage
@@ -538,6 +542,7 @@ export default function App() {
               />
             </main>
           )}
+          </div>
         </Suspense>
       )}
 
@@ -632,7 +637,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-36 right-5 z-40 flex items-center gap-3 rounded-full bg-[#181B22] px-5 py-3 text-xs font-medium text-white shadow-xl"
+          className="toast-enter fixed bottom-36 right-5 z-40 flex items-center gap-3 rounded-full bg-[#181B22] px-5 py-3 text-xs font-medium text-white shadow-xl"
         >
           <span>{toastMessage}</span>
           <button
