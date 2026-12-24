@@ -95,6 +95,7 @@ export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
 
   return {
     id: String(row.id),
+    slug: row.slug,
     reference: row.slug.toUpperCase(),
     name: row.name,
     subtitle: `Montre ${row.gender.toLowerCase()}`,

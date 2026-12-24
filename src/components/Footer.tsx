@@ -1,9 +1,10 @@
 import React from 'react';
-import { WatchCategory } from '../data/watches';
 
 interface FooterProps {
-  onOpenBoutique: (category?: WatchCategory | 'Tous') => void;
-  onOpenAtelier?: () => void;
+  onOpenBoutique: (category?: string) => void;
+  onOpenAtouts?: () => void;
+  onOpenContact?: () => void;
+  onOpenFaq?: () => void;
   onOpenLegal: (tab: 'terms' | 'privacy' | 'returns') => void;
   onGoHome: () => void;
   isMobile: boolean;
@@ -11,6 +12,9 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({
   onOpenBoutique,
+  onOpenAtouts,
+  onOpenContact,
+  onOpenFaq,
   onOpenLegal,
   onGoHome,
   isMobile,
@@ -43,10 +47,10 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
 
             {/* Links Grid */}
-            <div className="grid grid-cols-2 gap-8 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
               <div>
                 <h4 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8E95A3]">
-                  Collections
+                  Boutique
                 </h4>
                 <ul className="mt-4 space-y-2.5 text-sm text-[#D8DCE3]">
                   <li>
@@ -61,43 +65,75 @@ export const Footer: React.FC<FooterProps> = ({
                   <li>
                     <button
                       type="button"
-                      onClick={() => onOpenBoutique('Automatique')}
+                      onClick={() => onOpenBoutique('Homme')}
                       className="hover:text-white transition-colors cursor-pointer"
                     >
-                      Automatiques
+                      Montres Homme
                     </button>
                   </li>
                   <li>
                     <button
                       type="button"
-                      onClick={() => onOpenBoutique('Chronographe')}
+                      onClick={() => onOpenBoutique('Femme')}
                       className="hover:text-white transition-colors cursor-pointer"
                     >
-                      Chronographes
+                      Montres Femme
                     </button>
                   </li>
                   <li>
                     <button
                       type="button"
-                      onClick={() => onOpenBoutique('Squelette')}
+                      onClick={() => onOpenBoutique('Mixte')}
                       className="hover:text-white transition-colors cursor-pointer"
                     >
-                      Calibres Squelettes
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => onOpenBoutique('GMT & Sport')}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      GMT &amp; Sport
+                      Montres Mixte
                     </button>
                   </li>
                 </ul>
               </div>
 
               <div>
+                <h4 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8E95A3]">
+                  Informations
+                </h4>
+                <ul className="mt-4 space-y-2.5 text-sm text-[#D8DCE3]">
+                  {onOpenAtouts && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={onOpenAtouts}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        Nos atouts
+                      </button>
+                    </li>
+                  )}
+                  {onOpenFaq && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={onOpenFaq}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        Questions fréquentes
+                      </button>
+                    </li>
+                  )}
+                  {onOpenContact && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={onOpenContact}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        Nous contacter
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              </div>
+
+              <div className="col-span-2 sm:col-span-1">
                 <h4 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8E95A3]">
                   Contact &amp; Boutique
                 </h4>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Clock, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { formatPriceEur, WatchCategory, WatchFinish, WatchProduct } from '../data/watches';
 import { useDbCatalog } from '../services/catalog';
+import { buildBreadcrumbJsonLd, usePageSeo } from '../utils/seo';
 import { TopNavbar } from './TopNavbar';
 
 interface BoutiquePageProps {
@@ -51,6 +52,20 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
   const [sortBy, setSortBy] = useState<SortMode>('featured');
   const [selectedFinishes, setSelectedFinishes] = useState<Record<string, WatchFinish>>({});
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+
+  usePageSeo({
+    title:
+      category && category !== 'Tous'
+        ? `Montres ${category} — Boutique Bruno's Watch Bénin`
+        : "Boutique de montres homme & femme à Cotonou — Bruno's Watch",
+    description:
+      "Parcourez toutes nos montres homme, femme et mixtes disponibles à Cotonou avec prix en FCFA et livraison rapide dans tout le Bénin.",
+    path: '/boutique',
+    jsonLd: buildBreadcrumbJsonLd([
+      { name: 'Accueil', path: '/' },
+      { name: 'Boutique', path: '/boutique' },
+    ]),
+  });
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(catalogWatches.map((w) => w.category)));

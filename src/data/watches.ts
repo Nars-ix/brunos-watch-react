@@ -12,6 +12,7 @@ export interface WatchFinish {
 
 export interface WatchProduct {
   id: string;
+  slug?: string;
   reference: string;
   name: string;
   subtitle: string;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock, Mail, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { buildWhatsAppUrl, SHOP_CITY, SHOP_EMAIL } from '../services/orders';
+import { buildBreadcrumbJsonLd, usePageSeo } from '../utils/seo';
 import { TopNavbar } from './TopNavbar';
 
 interface ContactPageProps {
@@ -28,6 +29,17 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
+
+  usePageSeo({
+    title: "Contacter Bruno's Watch à Cotonou — WhatsApp, téléphone & e-mail",
+    description:
+      "Contactez Bruno's Watch à Cotonou (Bénin) au +229 01 40 51 19 67 ou sur WhatsApp 7j/7 de 8h à 20h pour vos commandes et questions.",
+    path: '/contact',
+    jsonLd: buildBreadcrumbJsonLd([
+      { name: 'Accueil', path: '/' },
+      { name: 'Contact', path: '/contact' },
+    ]),
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

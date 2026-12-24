@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { buildDefaultWhatsAppUrl } from '../services/orders';
+import { buildFaqJsonLd, usePageSeo } from '../utils/seo';
 import { TopNavbar } from './TopNavbar';
 
 interface FaqPageProps {
@@ -52,6 +53,14 @@ export const FaqPage: React.FC<FaqPageProps> = ({
   onOpenMobileMenu,
 }) => {
   const [openIndex, setOpenIndex] = useState<number>(0);
+
+  usePageSeo({
+    title: "Foire aux questions (FAQ) — Bruno's Watch Cotonou & Bénin",
+    description:
+      "Questions fréquentes sur les commandes, délais de livraison à Cotonou et au Bénin, paiements en FCFA et échanges chez Bruno's Watch.",
+    path: '/faq',
+    jsonLd: buildFaqJsonLd(FAQ_ITEMS),
+  });
 
   return (
     <div

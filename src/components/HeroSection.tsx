@@ -21,7 +21,7 @@ interface HeroSectionProps {
 }
 
 const HERO_CONTENT = {
-  srTitle: 'Haute allure',
+  srTitle: "Montres tendance à Cotonou et au Bénin — Bruno's Watch",
   eyebrow: 'Maîtrisez chaque instant',
   words: ['Haute', 'Allure'] as const,
   paragraph:

@@ -9,6 +9,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { buildDefaultWhatsAppUrl } from '../services/orders';
+import { buildBreadcrumbJsonLd, usePageSeo } from '../utils/seo';
 import { TopNavbar } from './TopNavbar';
 
 interface AtoutsPageProps {
@@ -77,6 +78,17 @@ export const AtoutsPage: React.FC<AtoutsPageProps> = ({
   onOpenCart,
   onOpenMobileMenu,
 }) => {
+  usePageSeo({
+    title: "Nos atouts & engagements au Bénin — Bruno's Watch",
+    description:
+      "Montres contrôlées avant remise, livraison sous 24h à Cotonou et partout au Bénin, prix clairs en FCFA et suivi direct avec Bruno sur WhatsApp.",
+    path: '/nos-atouts',
+    jsonLd: buildBreadcrumbJsonLd([
+      { name: 'Accueil', path: '/' },
+      { name: 'Nos atouts', path: '/nos-atouts' },
+    ]),
+  });
+
   return (
     <div
       className="w-full"

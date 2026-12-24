@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { AdminPage } from './components/AdminPage';
 import { AtoutsPage } from './components/AtoutsPage';
-import { AtelierModal } from './components/AtelierModal';
 import { BoutiquePage } from './components/BoutiquePage';
 import { BrandsMarqueeSection } from './components/BrandsMarqueeSection';
 import { CartDrawer, CartDrawerStep, CartItem } from './components/CartDrawer';
@@ -13,36 +12,78 @@ import { Footer } from './components/Footer';
 import { HeroSection } from './components/HeroSection';
 import { InfoModal, InfoModalTab } from './components/InfoModal';
 import { MobileMenuDrawer } from './components/MobileMenuDrawer';
+import { NotFoundPage } from './components/NotFoundPage';
 import { PreFooterSection } from './components/PreFooterSection';
-import { ProductModal } from './components/ProductModal';
+import { ProductPage } from './components/ProductPage';
 import { WatchRingSection } from './components/WatchRingSection';
-import { WatchCategory, WatchFinish, WatchProduct } from './data/watches';
+import { WatchFinish, WatchProduct } from './data/watches';
 import { useSmoothWheelScroll } from './utils/motion';
+import { buildStoreJsonLd, getWatchSlug, usePageSeo } from './utils/seo';
 
 const CART_STORAGE_KEY = 'brunos_watch_cart_v1';
 
-type PageView = 'home' | 'boutique' | 'atouts' | 'contact' | 'faq' | 'admin';
+type AppRoute =
+  | { view: 'home' }
+  | { view: 'boutique'; category: string; search: string }
+  | { view: 'product'; slug: string }
+  | { view: 'atouts' }
+  | { view: 'contact' }
+  | { view: 'faq' }
+  | { view: 'admin' }
+  | { view: 'notfound' };
 
-function readHashPage(): PageView {
-  if (typeof window === 'undefined') return 'home';
-  const h = window.location.hash;
-  if (h.startsWith('#/admin')) return 'admin';
-  if (h.startsWith('#/boutique')) return 'boutique';
-  if (h.startsWith('#/nos-atouts')) return 'atouts';
-  if (h.startsWith('#/contact')) return 'contact';
-  if (h.startsWith('#/faq')) return 'faq';
-  return 'home';
+function parseLocationRoute(): AppRoute {
+  if (typeof window === 'undefined') return { view: 'home' };
+
+  // Compatibilité avec les anciens liens en hash (#/boutique, #/admin, etc.)
+  const hash = window.location.hash;
+  if (hash && hash.startsWith('#/')) {
+    const cleanFromHash = hash.slice(1) || '/';
+    window.history.replaceState({}, '', cleanFromHash);
+  }
+
+  const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(window.location.search);
+
+  if (rawPath === '/' || rawPath === '/index.html') {
+    return { view: 'home' };
+  }
+  if (rawPath === '/boutique') {
+    return {
+      view: 'boutique',
+      category: params.get('categorie') || 'Tous',
+      search: params.get('q') || '',
+    };
+  }
+  if (rawPath.startsWith('/montre/')) {
+    const slug = decodeURIComponent(rawPath.slice('/montre/'.length)).replace(/\/+$/, '');
+    if (slug) return { view: 'product', slug };
+    return { view: 'notfound' };
+  }
+  if (rawPath === '/nos-atouts') return { view: 'atouts' };
+  if (rawPath === '/contact') return { view: 'contact' };
+  if (rawPath === '/faq') return { view: 'faq' };
+  if (rawPath === '/admin') return { view: 'admin' };
+
+  return { view: 'notfound' };
+}
+
+function HomeSeoEffect() {
+  usePageSeo({
+    title: "Bruno's Watch — Montres homme & femme à Cotonou, livraison au Bénin",
+    description:
+      "Découvrez Bruno's Watch à Cotonou : montres homme, femme et mixtes à prix accessibles en FCFA. Commandez en ligne ou sur WhatsApp, livraison rapide partout au Bénin.",
+    path: '/',
+    jsonLd: buildStoreJsonLd(),
+  });
+  return null;
 }
 
 export default function App() {
-  const [page, setPage] = useState<PageView>(() => readHashPage());
-  const [boutiqueInitialCategory, setBoutiqueInitialCategory] = useState<WatchCategory | 'Tous'>('Tous');
-  const [boutiqueSearchQuery, setBoutiqueSearchQuery] = useState<string>('');
+  const [route, setRoute] = useState<AppRoute>(() => parseLocationRoute());
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 640 : false
   );
-  const [activeWatch, setActiveWatch] = useState<WatchProduct | null>(null);
-  const [atelierOpen, setAtelierOpen] = useState(false);
   const [infoModalTab, setInfoModalTab] = useState<InfoModalTab>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartInitialStep, setCartInitialStep] = useState<CartDrawerStep>('bag');
@@ -76,12 +117,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () => {
-      setPage(readHashPage());
+    const syncRoute = () => {
+      setRoute(parseLocationRoute());
       window.scrollTo({ top: 0 });
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
   }, []);
 
   useEffect(() => {
@@ -92,10 +137,19 @@ export default function App() {
     }
   }, [cartItems]);
 
-  const anyOverlayOpen = Boolean(
-    activeWatch || atelierOpen || infoModalTab || cartOpen || mobileMenuOpen
-  );
-  useSmoothWheelScroll(anyOverlayOpen || page !== 'home');
+  const navigateTo = useCallback((url: string, nextRoute: AppRoute) => {
+    if (typeof window !== 'undefined') {
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current !== url) {
+        window.history.pushState({}, '', url);
+      }
+      window.scrollTo({ top: 0 });
+    }
+    setRoute(nextRoute);
+  }, []);
+
+  const anyOverlayOpen = Boolean(infoModalTab || cartOpen || mobileMenuOpen);
+  useSmoothWheelScroll(anyOverlayOpen || route.view !== 'home');
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -126,7 +180,6 @@ export default function App() {
   const handleBuyNow = useCallback(
     (watch: WatchProduct, finish: WatchFinish) => {
       addItemToCart(watch, finish);
-      setActiveWatch(null);
       setCartInitialStep('checkout');
       setCartOpen(true);
     },
@@ -149,61 +202,63 @@ export default function App() {
     setCartItems([]);
   }, []);
 
+  const goHome = useCallback(() => {
+    navigateTo('/', { view: 'home' });
+  }, [navigateTo]);
+
   const openBoutique = useCallback(
-    (category: WatchCategory | 'Tous' = 'Tous', searchQuery = '') => {
-      setBoutiqueInitialCategory(category);
-      setBoutiqueSearchQuery(searchQuery);
-      setPage('boutique');
-      if (window.location.hash !== '#/boutique') {
-        window.location.hash = '#/boutique';
-      }
-      window.scrollTo({ top: 0 });
+    (category: string = 'Tous', searchQuery = '') => {
+      const params = new URLSearchParams();
+      if (category && category !== 'Tous') params.set('categorie', category);
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      const qs = params.toString();
+      navigateTo(qs ? `/boutique?${qs}` : '/boutique', {
+        view: 'boutique',
+        category: category || 'Tous',
+        search: searchQuery.trim(),
+      });
     },
-    []
+    [navigateTo]
   );
 
-  const goHome = useCallback(() => {
-    setPage('home');
-    if (window.location.hash !== '#/' && window.location.hash !== '') {
-      window.location.hash = '#/';
-    }
-    window.scrollTo({ top: 0 });
-  }, []);
+  const openWatchPage = useCallback(
+    (watch: WatchProduct) => {
+      const slug = getWatchSlug(watch);
+      navigateTo(`/montre/${encodeURIComponent(slug)}`, { view: 'product', slug });
+    },
+    [navigateTo]
+  );
 
   const openAtouts = useCallback(() => {
-    setPage('atouts');
-    if (window.location.hash !== '#/nos-atouts') {
-      window.location.hash = '#/nos-atouts';
-    }
-    window.scrollTo({ top: 0 });
-  }, []);
+    navigateTo('/nos-atouts', { view: 'atouts' });
+  }, [navigateTo]);
 
   const openContact = useCallback(() => {
-    setPage('contact');
-    if (window.location.hash !== '#/contact') {
-      window.location.hash = '#/contact';
-    }
-    window.scrollTo({ top: 0 });
-  }, []);
+    navigateTo('/contact', { view: 'contact' });
+  }, [navigateTo]);
 
   const openFaq = useCallback(() => {
-    setPage('faq');
-    if (window.location.hash !== '#/faq') {
-      window.location.hash = '#/faq';
-    }
-    window.scrollTo({ top: 0 });
-  }, []);
+    navigateTo('/faq', { view: 'faq' });
+  }, [navigateTo]);
 
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  if (page === 'admin') {
+  if (route.view === 'admin') {
     return <AdminPage onBackHome={goHome} />;
   }
 
+  const drawerCurrentPage =
+    route.view === 'product'
+      ? 'boutique'
+      : route.view === 'notfound'
+      ? 'home'
+      : route.view;
+
   return (
     <div id="top" className="min-h-screen w-full bg-[var(--bezel)] text-[var(--ink)]">
-      {page === 'home' ? (
+      {route.view === 'home' ? (
         <main>
+          <HomeSeoEffect />
           <HeroSection
             cartCount={totalCartCount}
             onGoHome={goHome}
@@ -211,10 +266,9 @@ export default function App() {
               setCartInitialStep('bag');
               setCartOpen(true);
             }}
-            onOpenAtelier={() => setAtelierOpen(true)}
             onOpenAtouts={openAtouts}
             onOpenContact={openContact}
-            onSelectWatch={(w) => setActiveWatch(w)}
+            onSelectWatch={openWatchPage}
             onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
             bagButtonRef={headerBagRef}
@@ -223,7 +277,7 @@ export default function App() {
 
           <BrandsMarqueeSection isMobile={isMobile} />
 
-          <CollageSection onSelectWatch={(w) => setActiveWatch(w)} isMobile={isMobile} />
+          <CollageSection onSelectWatch={openWatchPage} isMobile={isMobile} />
 
           <WatchRingSection
             onAddToCart={handleAddToCart}
@@ -238,13 +292,13 @@ export default function App() {
 
           <PreFooterSection onOpenBoutique={() => openBoutique('Tous')} isMobile={isMobile} />
         </main>
-      ) : page === 'boutique' ? (
+      ) : route.view === 'boutique' ? (
         <main>
           <BoutiquePage
-            key={`${boutiqueInitialCategory}::${boutiqueSearchQuery}`}
+            key={`${route.category}::${route.search}`}
             cartCount={totalCartCount}
-            initialCategory={boutiqueInitialCategory}
-            initialSearchQuery={boutiqueSearchQuery}
+            initialCategory={route.category}
+            initialSearchQuery={route.search}
             onBackHome={goHome}
             onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
             onOpenAtouts={openAtouts}
@@ -254,12 +308,32 @@ export default function App() {
               setCartOpen(true);
             }}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
-            onSelectWatch={(w) => setActiveWatch(w)}
+            onSelectWatch={openWatchPage}
             onAddToCart={handleAddToCart}
             isMobile={isMobile}
           />
         </main>
-      ) : page === 'atouts' ? (
+      ) : route.view === 'product' ? (
+        <main>
+          <ProductPage
+            slug={route.slug}
+            cartCount={totalCartCount}
+            isMobile={isMobile}
+            onGoHome={goHome}
+            onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
+            onOpenAtouts={openAtouts}
+            onOpenContact={openContact}
+            onOpenCart={() => {
+              setCartInitialStep('bag');
+              setCartOpen(true);
+            }}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            onSelectWatch={openWatchPage}
+            onAddToCart={handleAddToCart}
+            onBuyNow={handleBuyNow}
+          />
+        </main>
+      ) : route.view === 'atouts' ? (
         <main>
           <AtoutsPage
             cartCount={totalCartCount}
@@ -275,7 +349,7 @@ export default function App() {
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
         </main>
-      ) : page === 'contact' ? (
+      ) : route.view === 'contact' ? (
         <main>
           <ContactPage
             cartCount={totalCartCount}
@@ -291,9 +365,25 @@ export default function App() {
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
         </main>
-      ) : (
+      ) : route.view === 'faq' ? (
         <main>
           <FaqPage
+            cartCount={totalCartCount}
+            isMobile={isMobile}
+            onGoHome={goHome}
+            onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
+            onOpenAtouts={openAtouts}
+            onOpenContact={openContact}
+            onOpenCart={() => {
+              setCartInitialStep('bag');
+              setCartOpen(true);
+            }}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          />
+        </main>
+      ) : (
+        <main>
+          <NotFoundPage
             cartCount={totalCartCount}
             isMobile={isMobile}
             onGoHome={goHome}
@@ -311,7 +401,9 @@ export default function App() {
 
       <Footer
         onOpenBoutique={(cat) => openBoutique(cat || 'Tous')}
-        onOpenAtelier={() => setAtelierOpen(true)}
+        onOpenAtouts={openAtouts}
+        onOpenContact={openContact}
+        onOpenFaq={openFaq}
         onOpenLegal={(tab) => setInfoModalTab(tab)}
         onGoHome={goHome}
         isMobile={isMobile}
@@ -319,7 +411,7 @@ export default function App() {
 
       <MobileMenuDrawer
         open={mobileMenuOpen}
-        currentPage={page}
+        currentPage={drawerCurrentPage}
         cartCount={totalCartCount}
         onClose={() => setMobileMenuOpen(false)}
         onGoHome={goHome}
@@ -331,19 +423,6 @@ export default function App() {
           setCartInitialStep('bag');
           setCartOpen(true);
         }}
-      />
-
-      <ProductModal
-        watch={activeWatch}
-        onClose={() => setActiveWatch(null)}
-        onAddToCart={handleAddToCart}
-        onBuyNow={handleBuyNow}
-      />
-
-      <AtelierModal
-        open={atelierOpen}
-        onClose={() => setAtelierOpen(false)}
-        onSelectWatch={(w) => setActiveWatch(w)}
       />
 
       <InfoModal
