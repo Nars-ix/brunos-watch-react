@@ -116,6 +116,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   if (!open) return null;
 
   const subtotal = items.reduce((sum, item) => sum + item.watch.priceEur * item.quantity, 0);
+  const totalSavings = items.reduce(
+    (sum, item) =>
+      sum +
+      (item.watch.originalPriceEur && item.watch.originalPriceEur > item.watch.priceEur
+        ? (item.watch.originalPriceEur - item.watch.priceEur) * item.quantity
+        : 0),
+    0
+  );
   const freeShippingThreshold = deliverySettings.freeDeliveryThresholdFcfa;
   const shippingCost =
     subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : deliverySettings.deliveryFeeFcfa;
@@ -375,9 +383,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       </div>
 
-                      <span className="font-display text-lg font-semibold tabular-nums text-[#16181D]">
-                        {formatPriceEur(item.watch.priceEur * item.quantity)}
-                      </span>
+                      <div className="text-right">
+                        <span
+                          className={`font-display block text-lg font-semibold tabular-nums ${
+                            item.watch.originalPriceEur ? 'text-[#B42318]' : 'text-[#16181D]'
+                          }`}
+                        >
+                          {formatPriceEur(item.watch.priceEur * item.quantity)}
+                        </span>
+                        {item.watch.originalPriceEur && (
+                          <span className="block text-[11px] tabular-nums text-[#8E95A2] line-through">
+                            {formatPriceEur(item.watch.originalPriceEur * item.quantity)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -514,6 +533,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {formatPriceEur(subtotal)}
                 </span>
               </div>
+              {totalSavings > 0 && (
+                <div className="flex justify-between text-emerald-700 font-medium">
+                  <span>Économie promotion</span>
+                  <span className="tabular-nums">-{formatPriceEur(totalSavings)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#5F6572]">
                 <span>Livraison (Cotonou &amp; Bénin)</span>
                 <span className="tabular-nums font-medium text-[#16181D]">

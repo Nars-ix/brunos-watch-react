@@ -18,6 +18,11 @@ export interface WatchProduct {
   subtitle: string;
   category: WatchCategory;
   priceEur: number;
+  originalPriceEur?: number;
+  promoPercent?: number;
+  promoScope?: 'distinct' | 'global';
+  promoStartsAt?: string | null;
+  promoEndsAt?: string | null;
   diameterMm: number;
   material: string;
   calibre: string;
@@ -507,6 +512,102 @@ export const MARQUEE_LOOKS: MarqueeLook[] = [
     focalPosition: '50% 65%',
   },
 ];
+
+export interface GlobalPromoConfig {
+  active: boolean;
+  label: string;
+  percent: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}
+
+export interface ResolvedWatchPricing {
+  effectivePrice: number;
+  originalPrice?: number;
+  promoPercent?: number;
+  promoScope?: 'distinct' | 'global';
+  promoEndsAt?: string | null;
+  isPromoActive: boolean;
+}
+
+export function isGlobalPromoCurrentlyActive(globalPromo?: GlobalPromoConfig | null): boolean {
+  if (!globalPromo || !globalPromo.active) return false;
+  const pct = Number(globalPromo.percent) || 0;
+  if (pct < 1 || pct > 90) return false;
+
+  const now = Date.now();
+  if (globalPromo.startsAt) {
+    const startMs = Date.parse(globalPromo.startsAt);
+    if (Number.isFinite(startMs) && now < startMs) return false;
+  }
+  if (globalPromo.endsAt) {
+    const endMs = Date.parse(globalPromo.endsAt);
+    if (Number.isFinite(endMs) && now > endMs) return false;
+  }
+  return true;
+}
+
+export function resolveWatchPricing(
+  basePrice: number,
+  promoPrice?: number | null,
+  startsAt?: string | null,
+  endsAt?: string | null,
+  globalPromo?: GlobalPromoConfig | null
+): ResolvedWatchPricing {
+  const cleanBase = Math.max(0, Number(basePrice) || 0);
+  const cleanPromo = promoPrice != null ? Number(promoPrice) : null;
+  const now = Date.now();
+
+  // 1. Promotion distincte sur la montre (prioritaire si valide et active)
+  if (
+    cleanPromo !== null &&
+    Number.isFinite(cleanPromo) &&
+    cleanPromo > 0 &&
+    cleanPromo < cleanBase
+  ) {
+    let withinWindow = true;
+    if (startsAt) {
+      const startMs = Date.parse(startsAt);
+      if (Number.isFinite(startMs) && now < startMs) withinWindow = false;
+    }
+    if (endsAt) {
+      const endMs = Date.parse(endsAt);
+      if (Number.isFinite(endMs) && now > endMs) withinWindow = false;
+    }
+    if (withinWindow) {
+      const promoPercent = Math.max(
+        1,
+        Math.min(95, Math.round(((cleanBase - cleanPromo) / cleanBase) * 100))
+      );
+      return {
+        effectivePrice: cleanPromo,
+        originalPrice: cleanBase,
+        promoPercent,
+        promoScope: 'distinct',
+        promoEndsAt: endsAt || null,
+        isPromoActive: true,
+      };
+    }
+  }
+
+  // 2. Promotion générale sur toute la boutique (si active)
+  if (isGlobalPromoCurrentlyActive(globalPromo) && globalPromo && cleanBase > 0) {
+    const pct = Math.max(1, Math.min(90, Math.round(Number(globalPromo.percent))));
+    const effective = Math.max(1, Math.round((cleanBase * (100 - pct)) / 100));
+    if (effective < cleanBase) {
+      return {
+        effectivePrice: effective,
+        originalPrice: cleanBase,
+        promoPercent: pct,
+        promoScope: 'global',
+        promoEndsAt: globalPromo.endsAt || null,
+        isPromoActive: true,
+      };
+    }
+  }
+
+  return { effectivePrice: cleanBase, isPromoActive: false };
+}
 
 export function formatPriceEur(amount: number): string {
   return `${new Intl.NumberFormat('fr-FR', {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Session } from '@supabase/supabase-js';
 import {
   ArrowLeft,
@@ -7,14 +7,16 @@ import {
   LogOut,
   Package,
   Palette,
+  Percent,
   Plus,
   Search,
   Settings,
   ShoppingBag,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
-import { formatPriceEur } from '../data/watches';
+import { formatPriceEur, resolveWatchPricing } from '../data/watches';
 import { invalidateCatalogCache } from '../services/catalog';
 import { OrderStatus } from '../services/orders';
 import { getSupabaseClient, isSupabaseConfigured, uploadWatchMedia } from '../services/supabase';
@@ -33,6 +35,9 @@ interface AdminWatch {
   name: string;
   slug: string;
   price: number;
+  promo_price?: number | null;
+  promo_starts_at?: string | null;
+  promo_ends_at?: string | null;
   gender: 'Homme' | 'Femme' | 'Mixte';
   is_available: boolean;
   is_new: boolean;
@@ -64,13 +69,18 @@ interface AdminSettings {
   opening_hours: string;
   delivery_fee_fcfa: number;
   free_delivery_threshold_fcfa: number;
+  global_promo_active: boolean;
+  global_promo_label: string;
+  global_promo_percent: number;
+  global_promo_starts_at: string | null;
+  global_promo_ends_at: string | null;
 }
 
 interface AdminPageProps {
   onBackHome: () => void;
 }
 
-type AdminTab = 'watches' | 'orders' | 'settings';
+type AdminTab = 'watches' | 'promos' | 'orders' | 'settings';
 
 function slugifyName(val: string): string {
   return val
@@ -107,20 +117,48 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
     opening_hours: '7j/7, de 8h à 20h',
     delivery_fee_fcfa: 1500,
     free_delivery_threshold_fcfa: 30000,
+    global_promo_active: false,
+    global_promo_label: '',
+    global_promo_percent: 0,
+    global_promo_starts_at: null,
+    global_promo_ends_at: null,
   });
   const [searchQ, setSearchQ] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Quick distinct promo form state (inside Promotions tab)
+  const [promoTargetWatchId, setPromoTargetWatchId] = useState<string>('');
+  const [promoTargetPrice, setPromoTargetPrice] = useState<string>('');
+  const [promoTargetEndsAt, setPromoTargetEndsAt] = useState<string>('');
 
   // Watch form state
   const [editingWatch, setEditingWatch] = useState<Partial<AdminWatch> | null>(null);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [savingWatch, setSavingWatch] = useState(false);
 
-  // Color management for selected watch
-  const [colorWatch, setColorWatch] = useState<AdminWatch | null>(null);
+  // Color management for selected watch (stockage par ID uniquement pour éviter toute boucle de refetch)
+  const [colorWatchId, setColorWatchId] = useState<number | null>(null);
   const [newColorName, setNewColorName] = useState('');
   const [newColorHex, setNewColorHex] = useState('#181B22');
   const [newColorImgUrl, setNewColorImgUrl] = useState('');
+
+  const colorWatch = useMemo(
+    () => (colorWatchId !== null ? watches.find((w) => w.id === colorWatchId) || null : null),
+    [watches, colorWatchId]
+  );
+
+  // Fermeture des modales via touche Échap
+  useEffect(() => {
+    if (!colorWatchId && !editingWatch) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setColorWatchId(null);
+        setEditingWatch(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [colorWatchId, editingWatch]);
 
   // Empêche l'indexation de l'espace d'administration par les moteurs de recherche
   useEffect(() => {
@@ -196,12 +234,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
     ]);
 
     if (wData) {
-      const list = wData as unknown as AdminWatch[];
-      setWatches(list);
-      if (colorWatch) {
-        const refreshed = list.find((w) => w.id === colorWatch.id) || null;
-        setColorWatch(refreshed);
-      }
+      setWatches(wData as unknown as AdminWatch[]);
     }
     if (oData) setOrders(oData as unknown as AdminOrder[]);
     if (sData) {
@@ -213,9 +246,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
         opening_hours: sData.opening_hours,
         delivery_fee_fcfa: sData.delivery_fee_fcfa,
         free_delivery_threshold_fcfa: sData.free_delivery_threshold_fcfa,
+        global_promo_active: Boolean(sData.global_promo_active),
+        global_promo_label: sData.global_promo_label || '',
+        global_promo_percent: Number(sData.global_promo_percent) || 0,
+        global_promo_starts_at: sData.global_promo_starts_at || null,
+        global_promo_ends_at: sData.global_promo_ends_at || null,
       });
     }
-  }, [sb, session, colorWatch]);
+  }, [sb, session]);
 
   useEffect(() => {
     if (session && isAdminUser === true) {
@@ -275,10 +313,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
     e.preventDefault();
     if (!sb || !editingWatch || !editingWatch.name?.trim()) return;
     setSavingWatch(true);
+    const cleanPrice = Math.max(0, Number(editingWatch.price) || 0);
+    const rawPromo =
+      editingWatch.promo_price != null && Number(editingWatch.promo_price) > 0
+        ? Number(editingWatch.promo_price)
+        : null;
+
+    if (rawPromo !== null && rawPromo >= cleanPrice) {
+      setSavingWatch(false);
+      notify('Le prix promo doit être strictement inférieur au prix normal.');
+      return;
+    }
+
     const payload = {
       name: editingWatch.name.trim(),
       slug: (editingWatch.slug || slugifyName(editingWatch.name)).trim(),
-      price: Number(editingWatch.price) || 0,
+      price: cleanPrice,
+      promo_price: rawPromo,
+      promo_starts_at:
+        rawPromo !== null && editingWatch.promo_starts_at ? editingWatch.promo_starts_at : null,
+      promo_ends_at:
+        rawPromo !== null && editingWatch.promo_ends_at ? editingWatch.promo_ends_at : null,
       gender: editingWatch.gender || 'Mixte',
       is_available: editingWatch.is_available !== false,
       is_new: Boolean(editingWatch.is_new),
@@ -388,7 +443,78 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
       notify(`Erreur : ${error.message}`);
       return;
     }
+    invalidateCatalogCache();
     notify('Paramètres enregistrés.');
+  };
+
+  const handleSaveGlobalPromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sb) return;
+    if (settings.global_promo_active && (settings.global_promo_percent < 1 || settings.global_promo_percent > 90)) {
+      notify('Le pourcentage de promo générale doit être compris entre 1% et 90%.');
+      return;
+    }
+    const { error } = await sb.from('shop_settings').upsert({
+      id: 1,
+      ...settings,
+      global_promo_percent: settings.global_promo_active ? settings.global_promo_percent : 0,
+    });
+    if (error) {
+      notify(`Erreur : ${error.message}`);
+      return;
+    }
+    invalidateCatalogCache();
+    notify(
+      settings.global_promo_active
+        ? `Promotion générale (-${settings.global_promo_percent}%) enregistrée.`
+        : 'Promotion générale désactivée.'
+    );
+    await loadAll();
+  };
+
+  const handleQuickApplyWatchPromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sb || !promoTargetWatchId) return;
+    const target = watches.find((w) => String(w.id) === promoTargetWatchId);
+    if (!target) return;
+    const cleanPromo = Number(promoTargetPrice);
+    if (!Number.isFinite(cleanPromo) || cleanPromo <= 0 || cleanPromo >= target.price) {
+      notify('Le prix promo doit être strictement inférieur au prix normal de la montre.');
+      return;
+    }
+    const { error } = await sb
+      .from('watches')
+      .update({
+        promo_price: cleanPromo,
+        promo_starts_at: null,
+        promo_ends_at: promoTargetEndsAt ? new Date(promoTargetEndsAt).toISOString() : null,
+      })
+      .eq('id', target.id);
+    if (error) {
+      notify(`Erreur : ${error.message}`);
+      return;
+    }
+    invalidateCatalogCache();
+    setPromoTargetWatchId('');
+    setPromoTargetPrice('');
+    setPromoTargetEndsAt('');
+    notify(`Promotion appliquée sur ${target.name}.`);
+    await loadAll();
+  };
+
+  const handleRemoveWatchPromo = async (w: AdminWatch) => {
+    if (!sb) return;
+    const { error } = await sb
+      .from('watches')
+      .update({ promo_price: null, promo_starts_at: null, promo_ends_at: null })
+      .eq('id', w.id);
+    if (error) {
+      notify(`Erreur : ${error.message}`);
+      return;
+    }
+    invalidateCatalogCache();
+    notify(`Promotion retirée de ${w.name}.`);
+    await loadAll();
   };
 
   if (!isSupabaseConfigured) {
@@ -552,6 +678,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: 'watches', label: `Montres (${watches.length})`, icon: ShoppingBag },
+              {
+                id: 'promos',
+                label: `Promotions${
+                  settings.global_promo_active
+                    ? ` (-${settings.global_promo_percent}%)`
+                    : watches.some((w) => w.promo_price && w.promo_price < w.price)
+                    ? ` (${watches.filter((w) => w.promo_price && w.promo_price < w.price).length})`
+                    : ''
+                }`,
+                icon: Percent,
+              },
               { id: 'orders', label: `Commandes (${orders.length})`, icon: Package },
               { id: 'settings', label: 'Paramètres', icon: Settings },
             ].map((item) => {
@@ -613,6 +750,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
                     name: '',
                     slug: '',
                     price: 25000,
+                    promo_price: null,
+                    promo_starts_at: null,
+                    promo_ends_at: null,
                     gender: 'Homme',
                     is_available: true,
                     is_new: false,
@@ -629,12 +769,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredWatches.map((w) => (
+              {filteredWatches.map((w) => {
+                const pricing = resolveWatchPricing(
+                  w.price,
+                  w.promo_price,
+                  w.promo_starts_at,
+                  w.promo_ends_at
+                );
+                return (
                 <div
                   key={w.id}
                   className="flex gap-3.5 rounded-2xl border border-[#DCE1E9] bg-white p-3.5"
                 >
-                  <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#EEF1F5]">
+                  <div className="relative flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#EEF1F5]">
+                    {pricing.isPromoActive && pricing.promoPercent && (
+                      <span className="absolute left-1 top-1 rounded-full bg-[#B42318] px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        -{pricing.promoPercent}%
+                      </span>
+                    )}
                     {w.image_url ? (
                       <img src={w.image_url} alt={w.name} className="h-full w-full object-contain p-1.5" />
                     ) : (
@@ -660,7 +812,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
                         </button>
                       </div>
                       <p className="text-xs font-semibold tabular-nums text-[#16181D]">
-                        {formatPriceEur(w.price)} · <span className="font-normal text-[#5F6572]">{w.gender}</span>
+                        {pricing.isPromoActive ? (
+                          <>
+                            <span className="text-[#B42318]">{formatPriceEur(pricing.effectivePrice)}</span>{' '}
+                            <span className="font-normal text-[#8E95A2] line-through">
+                              {formatPriceEur(w.price)}
+                            </span>
+                          </>
+                        ) : (
+                          formatPriceEur(w.price)
+                        )}{' '}
+                        · <span className="font-normal text-[#5F6572]">{w.gender}</span>
                       </p>
                       <p className="mt-0.5 text-[11px] text-[#5F6572]">
                         {w.watch_colors?.length || 0} couleur(s)
@@ -677,7 +839,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setColorWatch(w)}
+                        onClick={() => setColorWatchId(w.id)}
                         className="inline-flex items-center gap-1 rounded-full border border-[#D8DEE7] px-3 py-1 text-[11px] font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
                       >
                         <Palette className="h-3 w-3" />
@@ -694,7 +856,327 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB PROMOTIONS : GÉNÉRALE + DISTINCTES */}
+        {tab === 'promos' && (
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Bloc 1 : Promotion Générale (toute la boutique) */}
+            <form
+              onSubmit={handleSaveGlobalPromo}
+              className="lg:col-span-6 rounded-2xl border border-[#DCE1E9] bg-white p-6 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#ECEFF4] pb-4">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold text-[#16181D]">
+                    Promotion générale
+                  </h2>
+                  <p className="mt-1 text-xs text-[#5F6572]">
+                    Applique automatiquement une remise sur toutes les montres (sauf celles qui ont
+                    déjà une promo distincte prioritaire).
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 rounded-full border border-[#D8DEE7] bg-[#F7F8FA] px-3.5 py-1.5 text-xs font-medium text-[#16181D] cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={settings.global_promo_active}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        global_promo_active: e.target.checked,
+                        global_promo_percent:
+                          e.target.checked && settings.global_promo_percent === 0
+                            ? 10
+                            : settings.global_promo_percent,
+                      })
+                    }
+                    className="accent-[#181B22]"
+                  />
+                  {settings.global_promo_active ? 'Active' : 'Inactive'}
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#16181D]">
+                  Titre du bandeau promotionnel
+                </label>
+                <input
+                  type="text"
+                  value={settings.global_promo_label}
+                  onChange={(e) => setSettings({ ...settings, global_promo_label: e.target.value })}
+                  placeholder="Ex. Soldes de fin d'année · -15% sur toute la boutique"
+                  className="mt-1.5 w-full rounded-xl border border-[#D8DEE7] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#16181D]">
+                  Réduction générale (%)
+                </label>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[5, 10, 15, 20, 25, 30].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          global_promo_active: true,
+                          global_promo_percent: pct,
+                        })
+                      }
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                        settings.global_promo_percent === pct && settings.global_promo_active
+                          ? 'bg-[#B42318] text-white'
+                          : 'border border-[#D4DAE3] bg-[#F7F8FA] text-[#16181D] hover:border-[#181B22]'
+                      }`}
+                    >
+                      -{pct}%
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={90}
+                  value={settings.global_promo_percent}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      global_promo_percent: Math.max(0, Math.min(90, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="mt-2.5 w-32 rounded-xl border border-[#D8DEE7] px-3 py-2 text-sm tabular-nums"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#5F6572]">
+                    Date de début (optionnelle)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={
+                      settings.global_promo_starts_at
+                        ? settings.global_promo_starts_at.slice(0, 16)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        global_promo_starts_at: e.target.value
+                          ? new Date(e.target.value).toISOString()
+                          : null,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#5F6572]">
+                    Date de fin (optionnelle)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={
+                      settings.global_promo_ends_at
+                        ? settings.global_promo_ends_at.slice(0, 16)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        global_promo_ends_at: e.target.value
+                          ? new Date(e.target.value).toISOString()
+                          : null,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#ECEFF4]">
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#181B22] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#2A2F3B] cursor-pointer"
+                >
+                  Enregistrer la promo générale
+                </button>
+                {settings.global_promo_active && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings({
+                        ...settings,
+                        global_promo_active: false,
+                        global_promo_percent: 0,
+                        global_promo_starts_at: null,
+                        global_promo_ends_at: null,
+                      })
+                    }
+                    className="rounded-full border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                  >
+                    Désactiver
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* Bloc 2 : Promotions Distinctes (par montre) */}
+            <div className="lg:col-span-6 rounded-2xl border border-[#DCE1E9] bg-white p-6 space-y-5">
+              <div className="border-b border-[#ECEFF4] pb-4">
+                <h2 className="font-display text-2xl font-semibold text-[#16181D]">
+                  Promotions distinctes (par montre)
+                </h2>
+                <p className="mt-1 text-xs text-[#5F6572]">
+                  Choisissez une montre précise et fixez son prix promotionnel. Prioritaire sur la
+                  promo générale.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleQuickApplyWatchPromo}
+                className="rounded-2xl border border-[#E2E6ED] bg-[#F7F8FA] p-4 space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-[#16181D]">
+                    Choisir une montre
+                  </label>
+                  <select
+                    required
+                    value={promoTargetWatchId}
+                    onChange={(e) => {
+                      setPromoTargetWatchId(e.target.value);
+                      const found = watches.find((w) => String(w.id) === e.target.value);
+                      if (found && found.promo_price) {
+                        setPromoTargetPrice(String(found.promo_price));
+                      } else {
+                        setPromoTargetPrice('');
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">— Sélectionner une montre —</option>
+                    {watches.map((w) => (
+                      <option key={w.id} value={String(w.id)}>
+                        {w.name} ({formatPriceEur(w.price)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {promoTargetWatchId && (() => {
+                  const selected = watches.find((w) => String(w.id) === promoTargetWatchId);
+                  if (!selected) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[10, 15, 20, 30].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            const discounted = Math.max(
+                              500,
+                              Math.round((selected.price * (1 - pct / 100)) / 500) * 500
+                            );
+                            setPromoTargetPrice(String(discounted));
+                          }}
+                          className="rounded-full border border-[#D4DAE3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
+                        >
+                          -{pct}%
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#5F6572]">
+                      Prix promo (FCFA) *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={promoTargetPrice}
+                      onChange={(e) => setPromoTargetPrice(e.target.value)}
+                      placeholder="Ex. 20000"
+                      className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-3 py-2 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#5F6572]">
+                      Fin (optionnelle)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={promoTargetEndsAt}
+                      onChange={(e) => setPromoTargetEndsAt(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#181B22] px-5 py-2 text-xs font-medium text-white hover:bg-[#2A2F3B] cursor-pointer"
+                >
+                  Appliquer sur cette montre
+                </button>
+              </form>
+
+              {/* Liste des montres actuellement en promotion distincte */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#16181D]">
+                  Montres actuellement en promotion distincte
+                </p>
+                {watches.filter((w) => w.promo_price && w.promo_price < w.price).length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[#D8DEE7] p-4 text-center text-xs text-[#5F6572]">
+                    Aucune montre en promotion distincte pour le moment.
+                  </p>
+                ) : (
+                  watches
+                    .filter((w) => w.promo_price && w.promo_price < w.price)
+                    .map((w) => {
+                      const pct = Math.round(((w.price - (w.promo_price || 0)) / w.price) * 100);
+                      return (
+                        <div
+                          key={w.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#ECEFF4] p-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#16181D] truncate">{w.name}</p>
+                            <p className="mt-0.5 tabular-nums">
+                              <span className="font-semibold text-[#B42318]">
+                                {formatPriceEur(w.promo_price || 0)}
+                              </span>{' '}
+                              <span className="text-[#8E95A2] line-through">
+                                {formatPriceEur(w.price)}
+                              </span>{' '}
+                              <span className="rounded-full bg-[#B42318]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#B42318]">
+                                -{pct}%
+                              </span>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWatchPromo(w)}
+                            className="shrink-0 rounded-full border border-rose-200 px-3 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                          >
+                            Retirer
+                          </button>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -895,6 +1377,118 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
               </div>
             </div>
 
+            {/* Bloc Promotion (optionnel — vide par défaut) */}
+            <div className="rounded-2xl border border-[#E2E6ED] bg-[#F7F8FA] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#16181D]">
+                  <Percent className="h-3.5 w-3.5" />
+                  Promotion (optionnelle)
+                </span>
+                {editingWatch.promo_price != null && editingWatch.promo_price > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingWatch({
+                        ...editingWatch,
+                        promo_price: null,
+                        promo_starts_at: null,
+                        promo_ends_at: null,
+                      })
+                    }
+                    className="text-[11px] font-medium text-rose-700 hover:underline cursor-pointer"
+                  >
+                    Retirer la promo
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[10, 15, 20, 30].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => {
+                      const base = Number(editingWatch.price) || 0;
+                      if (base <= 0) return;
+                      const discounted = Math.max(
+                        500,
+                        Math.round((base * (1 - pct / 100)) / 500) * 500
+                      );
+                      setEditingWatch({ ...editingWatch, promo_price: discounted });
+                    }}
+                    className="rounded-full border border-[#D4DAE3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
+                  >
+                    -{pct}%
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-[#5F6572]">
+                    Prix promo (FCFA)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Aucun"
+                    value={editingWatch.promo_price ?? ''}
+                    onChange={(e) =>
+                      setEditingWatch({
+                        ...editingWatch,
+                        promo_price: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-3 py-2 text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[#5F6572]">
+                    Début (optionnel)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={
+                      editingWatch.promo_starts_at
+                        ? editingWatch.promo_starts_at.slice(0, 16)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setEditingWatch({
+                        ...editingWatch,
+                        promo_starts_at: e.target.value
+                          ? new Date(e.target.value).toISOString()
+                          : null,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-2.5 py-2 text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[#5F6572]">
+                    Fin (optionnelle)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={
+                      editingWatch.promo_ends_at
+                        ? editingWatch.promo_ends_at.slice(0, 16)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setEditingWatch({
+                        ...editingWatch,
+                        promo_ends_at: e.target.value
+                          ? new Date(e.target.value).toISOString()
+                          : null,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#D8DEE7] bg-white px-2.5 py-2 text-[11px]"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-[#16181D]">Description courte</label>
               <input
@@ -976,15 +1570,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
       {colorWatch && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#16181D]/45 p-4 backdrop-blur-sm"
-          onClick={() => setColorWatch(null)}
+          onClick={() => setColorWatchId(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-3xl border border-[#DCE1E9] bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
-            <h2 className="font-display text-2xl font-semibold text-[#16181D]">
-              Couleurs · {colorWatch.name}
-            </h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="font-display text-2xl font-semibold text-[#16181D]">
+                Couleurs · {colorWatch.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setColorWatchId(null)}
+                aria-label="Fermer la fenêtre des couleurs"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#DCE1E9] bg-[#F7F8FA] text-[#16181D] hover:bg-[#ECEFF3] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
             <div className="space-y-2">
               {(colorWatch.watch_colors || []).map((c) => (
@@ -1049,8 +1653,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackHome }) => {
             <div className="flex justify-end pt-2">
               <button
                 type="button"
-                onClick={() => setColorWatch(null)}
-                className="rounded-full border border-[#D8DEE7] px-5 py-2 text-xs font-medium cursor-pointer"
+                onClick={() => setColorWatchId(null)}
+                className="rounded-full border border-[#D8DEE7] px-5 py-2 text-xs font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
               >
                 Fermer
               </button>

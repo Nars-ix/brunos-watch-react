@@ -10,6 +10,7 @@ interface BoutiquePageProps {
   cartCount: number;
   initialCategory?: WatchCategory | string;
   initialSearchQuery?: string;
+  initialOnlyPromo?: boolean;
   onBackHome: () => void;
   onOpenBoutique: (searchQuery?: string) => void;
   onOpenAtouts: () => void;
@@ -58,6 +59,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
   cartCount,
   initialCategory = 'Tous',
   initialSearchQuery = '',
+  initialOnlyPromo = false,
   onBackHome,
   onOpenBoutique,
   onOpenAtouts,
@@ -68,10 +70,11 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
   onAddToCart,
   isMobile,
 }) => {
-  const { watches: catalogWatches } = useDbCatalog();
+  const { watches: catalogWatches, globalPromo } = useDbCatalog();
   const [category, setCategory] = useState<string>(initialCategory);
   const [brandFilter, setBrandFilter] = useState<string>('Toutes');
   const [priceRange, setPriceRange] = useState<PriceRangeId>('all');
+  const [onlyPromo, setOnlyPromo] = useState<boolean>(initialOnlyPromo);
   const [colorFilter, setColorFilter] = useState<string>('Tous');
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [sortBy, setSortBy] = useState<SortMode>('featured');
@@ -104,9 +107,15 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
     return ['Toutes', ...unique];
   }, [catalogWatches]);
 
+  const promoCount = useMemo(
+    () => catalogWatches.filter((w) => Boolean(w.originalPriceEur && w.promoPercent)).length,
+    [catalogWatches]
+  );
+
   const filteredWatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = catalogWatches.filter((w) => {
+      if (onlyPromo && !(w.originalPriceEur && w.promoPercent)) return false;
       if (category !== 'Tous' && w.category !== category) return false;
       if (brandFilter !== 'Toutes' && detectWatchBrand(w.name) !== brandFilter) return false;
       if (priceRange === 'under-50k' && w.priceEur >= 50000) return false;
@@ -132,7 +141,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
     else if (sortBy === 'price-desc') list.sort((a, b) => b.priceEur - a.priceEur);
 
     return list;
-  }, [catalogWatches, category, brandFilter, priceRange, colorFilter, searchQuery, sortBy]);
+  }, [catalogWatches, category, brandFilter, priceRange, onlyPromo, colorFilter, searchQuery, sortBy]);
 
   const handleQuickAdd = (watch: WatchProduct) => {
     const finish = selectedFinishes[watch.id] || watch.finishes[0];
@@ -176,6 +185,28 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
 
         {/* Boutique Content */}
         <div className="mx-auto max-w-[1320px] px-5 pt-6 pb-16 sm:px-10 sm:pt-10 lg:px-14">
+          {globalPromo && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#17191F] px-5 py-3 text-xs text-white">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-full bg-[#B42318] px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider">
+                  -{globalPromo.percent}%
+                </span>
+                <span className="font-medium">
+                  {globalPromo.label || `Promotion générale de -${globalPromo.percent}% sur toute la boutique`}
+                </span>
+              </div>
+              {globalPromo.endsAt && (
+                <span className="text-[11px] text-[#C9D2DF]">
+                  Valable jusqu’au{' '}
+                  {new Date(globalPromo.endsAt).toLocaleDateString('fr-FR', {
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Editorial Title Banner */}
           <div className="flex flex-col gap-6 border-b border-[#DCE1E9] pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -267,10 +298,13 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                     key={cat}
                     type="button"
                     role="tab"
-                    aria-selected={active}
-                    onClick={() => setCategory(cat)}
+                    aria-selected={active && !onlyPromo}
+                    onClick={() => {
+                      setCategory(cat);
+                      setOnlyPromo(false);
+                    }}
                     className={`whitespace-nowrap shrink-0 rounded-xl px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                      active
+                      active && !onlyPromo
                         ? 'bg-[#181B22] text-white shadow-xs'
                         : 'text-[#5F6572] hover:text-[#16181D]'
                     }`}
@@ -279,6 +313,24 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                   </button>
                 );
               })}
+              {promoCount > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={onlyPromo}
+                  onClick={() => {
+                    setOnlyPromo((v) => !v);
+                    setCategory('Tous');
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    onlyPromo
+                      ? 'bg-[#B42318] text-white shadow-xs'
+                      : 'text-[#B42318] hover:bg-[#B42318]/10'
+                  }`}
+                >
+                  Promos ({promoCount})
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2" aria-label="Filtrer par couleur de cadran">
@@ -323,6 +375,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                   setCategory('Tous');
                   setBrandFilter('Toutes');
                   setPriceRange('all');
+                  setOnlyPromo(false);
                   setColorFilter('Tous');
                   setSearchQuery('');
                 }}
@@ -342,6 +395,11 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                 return (
                   <article key={watch.id} className="group flex flex-col">
                     <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-[#ECEFF3]">
+                      {watch.originalPriceEur && watch.promoPercent && (
+                        <span className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-full bg-[#B42318] px-2.5 py-1 text-[10.5px] font-semibold tracking-wide text-white shadow-xs">
+                          -{watch.promoPercent}%
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => onSelectWatch(watch)}
@@ -401,9 +459,20 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                       >
                         {watch.name}
                       </button>
-                      <span className="font-display shrink-0 text-sm sm:text-[17px] leading-snug font-semibold tabular-nums text-[#16181D]">
-                        {formatPriceEur(watch.priceEur)}
-                      </span>
+                      <div className="shrink-0 sm:text-right">
+                        <span
+                          className={`font-display block text-sm sm:text-[17px] leading-snug font-semibold tabular-nums ${
+                            watch.originalPriceEur ? 'text-[#B42318]' : 'text-[#16181D]'
+                          }`}
+                        >
+                          {formatPriceEur(watch.priceEur)}
+                        </span>
+                        {watch.originalPriceEur && (
+                          <span className="block text-[11px] leading-tight tabular-nums text-[#8E95A2] line-through">
+                            {formatPriceEur(watch.originalPriceEur)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Couleurs sur desktop uniquement */}

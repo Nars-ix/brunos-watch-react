@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { WATCHES, WatchCategory, WatchFinish, WatchProduct } from '../data/watches';
+import {
+  GlobalPromoConfig,
+  isGlobalPromoCurrentlyActive,
+  resolveWatchPricing,
+  WATCHES,
+  WatchCategory,
+  WatchFinish,
+  WatchProduct,
+} from '../data/watches';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 
 interface DbWatchColorRow {
@@ -17,6 +25,9 @@ interface DbWatchRow {
   name: string;
   slug: string;
   price: number;
+  promo_price?: number | null;
+  promo_starts_at?: string | null;
+  promo_ends_at?: string | null;
   gender: string;
   is_available: number | boolean;
   is_new: number | boolean;
@@ -67,10 +78,13 @@ function mediaUrl(rel: string | null | undefined): string {
   return `${base}/media/${rel.replace(/^\/+/, '')}`;
 }
 
-export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
+export function mapDbWatchToProduct(
+  row: DbWatchRow,
+  globalPromo?: GlobalPromoConfig | null
+): WatchProduct {
   const mainImage = mediaUrl(row.image_url || row.image);
   const rawColors = row.watch_colors || row.colors || [];
-  const sortedColors = [...rawColors].sort((a, b) => (a.position - b.position) || (a.id - b.id));
+  const sortedColors = [...rawColors].sort((a, b) => a.position - b.position || a.id - b.id);
 
   const finishes: WatchFinish[] =
     sortedColors.length > 0
@@ -93,6 +107,19 @@ export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
           },
         ];
 
+  const basePrice = Number(row.price) || 0;
+  const promoPrice = row.promo_price ?? null;
+  const promoStartsAt = row.promo_starts_at ?? null;
+  const promoEndsAt = row.promo_ends_at ?? null;
+
+  const pricing = resolveWatchPricing(
+    basePrice,
+    promoPrice,
+    promoStartsAt,
+    promoEndsAt,
+    globalPromo
+  );
+
   return {
     id: String(row.id),
     slug: row.slug,
@@ -100,7 +127,12 @@ export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
     name: row.name,
     subtitle: `Montre ${row.gender.toLowerCase()}`,
     category: mapGenderToCategory(row.gender),
-    priceEur: Number(row.price) || 0,
+    priceEur: pricing.effectivePrice,
+    originalPriceEur: pricing.originalPrice,
+    promoPercent: pricing.promoPercent,
+    promoScope: pricing.promoScope,
+    promoStartsAt,
+    promoEndsAt: pricing.promoEndsAt ?? promoEndsAt,
     diameterMm: 40,
     material: row.gender,
     calibre: 'Automatique',
@@ -116,81 +148,94 @@ export function mapDbWatchToProduct(row: DbWatchRow): WatchProduct {
   };
 }
 
-let cachedCatalog: WatchProduct[] | null = null;
-let catalogPromise: Promise<WatchProduct[]> | null = null;
+interface CatalogSnapshot {
+  watches: WatchProduct[];
+  globalPromo: GlobalPromoConfig | null;
+}
+
+let cachedSnapshot: CatalogSnapshot | null = null;
+let catalogPromise: Promise<CatalogSnapshot> | null = null;
 
 export function invalidateCatalogCache(): void {
-  cachedCatalog = null;
+  cachedSnapshot = null;
   catalogPromise = null;
 }
 
-export async function loadDbCatalog(): Promise<WatchProduct[]> {
-  if (cachedCatalog) return cachedCatalog;
+export async function loadDbCatalog(): Promise<CatalogSnapshot> {
+  if (cachedSnapshot) return cachedSnapshot;
   if (catalogPromise) return catalogPromise;
 
   const sb = getSupabaseClient();
   if (isSupabaseConfigured && sb) {
-    catalogPromise = Promise.resolve(
+    catalogPromise = Promise.all([
       sb
         .from('watches')
         .select('*, watch_colors(*)')
         .order('position', { ascending: true })
-        .order('name', { ascending: true })
-    )
-      .then(({ data, error }) => {
-        if (error || !Array.isArray(data) || data.length === 0) {
-          return WATCHES;
+        .order('name', { ascending: true }),
+      sb.from('shop_settings').select('*').eq('id', 1).maybeSingle(),
+    ])
+      .then(([watchesRes, settingsRes]) => {
+        const s = settingsRes.data as Record<string, unknown> | null;
+        let globalPromo: GlobalPromoConfig | null = null;
+
+        if (s && Boolean(s.global_promo_active) && Number(s.global_promo_percent) > 0) {
+          const candidate: GlobalPromoConfig = {
+            active: true,
+            label: String(s.global_promo_label || '').trim(),
+            percent: Number(s.global_promo_percent) || 0,
+            startsAt: (s.global_promo_starts_at as string | null) || null,
+            endsAt: (s.global_promo_ends_at as string | null) || null,
+          };
+          if (isGlobalPromoCurrentlyActive(candidate)) {
+            globalPromo = candidate;
+          }
         }
-        const list = (data as unknown as DbWatchRow[]).map(mapDbWatchToProduct);
-        cachedCatalog = list;
-        return list;
+
+        if (watchesRes.error || !Array.isArray(watchesRes.data) || watchesRes.data.length === 0) {
+          return { watches: WATCHES, globalPromo };
+        }
+
+        const list = (watchesRes.data as unknown as DbWatchRow[]).map((row) =>
+          mapDbWatchToProduct(row, globalPromo)
+        );
+        cachedSnapshot = { watches: list, globalPromo };
+        return cachedSnapshot;
       })
-      .catch(() => WATCHES)
+      .catch(() => ({ watches: WATCHES, globalPromo: null }))
       .finally(() => {
         catalogPromise = null;
       });
     return catalogPromise;
   }
 
-  const apiBase = getApiBase();
-  const endpoint = apiBase ? `${apiBase}/api/catalog` : '/api/catalog';
-
-  catalogPromise = fetch(endpoint)
-    .then((res) => {
-      if (!res.ok) throw new Error('Catalog fetch failed');
-      return res.json();
-    })
-    .then((data: { watches?: DbWatchRow[] }) => {
-      const list = Array.isArray(data?.watches) ? data.watches.map(mapDbWatchToProduct) : [];
-      if (list.length > 0) {
-        cachedCatalog = list;
-        return list;
-      }
-      return WATCHES;
-    })
-    .catch(() => WATCHES)
-    .finally(() => {
-      catalogPromise = null;
-    });
-
-  return catalogPromise;
+  return { watches: WATCHES, globalPromo: null };
 }
 
 export function getCachedCatalogSync(): WatchProduct[] {
-  return cachedCatalog || WATCHES;
+  return cachedSnapshot?.watches || WATCHES;
 }
 
-export function useDbCatalog(): { watches: WatchProduct[]; loading: boolean; fromDb: boolean } {
-  const [watches, setWatches] = useState<WatchProduct[]>(() => cachedCatalog || WATCHES);
-  const [loading, setLoading] = useState<boolean>(() => !cachedCatalog);
-  const [fromDb, setFromDb] = useState<boolean>(() => Boolean(cachedCatalog));
+export function useDbCatalog(): {
+  watches: WatchProduct[];
+  globalPromo: GlobalPromoConfig | null;
+  loading: boolean;
+  fromDb: boolean;
+} {
+  const [watches, setWatches] = useState<WatchProduct[]>(() => cachedSnapshot?.watches || WATCHES);
+  const [globalPromo, setGlobalPromo] = useState<GlobalPromoConfig | null>(
+    () => cachedSnapshot?.globalPromo || null
+  );
+  const [loading, setLoading] = useState<boolean>(() => !cachedSnapshot);
+  const [fromDb, setFromDb] = useState<boolean>(() => Boolean(cachedSnapshot));
 
   useEffect(() => {
     let active = true;
-    loadDbCatalog().then((list) => {
+    loadDbCatalog().then((snap) => {
       if (!active) return;
-      setWatches(list);
-      setFromDb(Boolean(cachedCatalog));
+      setWatches(snap.watches);
+      setGlobalPromo(snap.globalPromo);
+      setFromDb(Boolean(cachedSnapshot));
       setLoading(false);
     });
     return () => {
@@ -198,5 +243,5 @@ export function useDbCatalog(): { watches: WatchProduct[]; loading: boolean; fro
     };
   }, []);
 
-  return { watches, loading, fromDb };
+  return { watches, globalPromo, loading, fromDb };
 }

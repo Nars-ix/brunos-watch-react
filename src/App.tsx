@@ -8,6 +8,7 @@ import { HeroSection } from './components/HeroSection';
 import type { LegalPageKind } from './components/LegalPage';
 import { MobileMenuDrawer } from './components/MobileMenuDrawer';
 import { PreFooterSection } from './components/PreFooterSection';
+import { PromoSection } from './components/PromoSection';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { WatchRingSection } from './components/WatchRingSection';
 import { WatchFinish, WatchProduct } from './data/watches';
@@ -54,7 +55,7 @@ const CART_STORAGE_KEY = 'brunos_watch_cart_v1';
 
 type AppRoute =
   | { view: 'home' }
-  | { view: 'boutique'; category: string; search: string }
+  | { view: 'boutique'; category: string; search: string; onlyPromo?: boolean }
   | { view: 'product'; slug: string }
   | { view: 'atouts' }
   | { view: 'contact' }
@@ -86,6 +87,7 @@ function parseLocationRoute(): AppRoute {
       view: 'boutique',
       category: params.get('categorie') || 'Tous',
       search: params.get('q') || '',
+      onlyPromo: params.get('promo') === '1',
     };
   }
   if (rawPath.startsWith('/montre/')) {
@@ -252,15 +254,17 @@ export default function App() {
   }, [navigateTo]);
 
   const openBoutique = useCallback(
-    (category: string = 'Tous', searchQuery = '') => {
+    (category: string = 'Tous', searchQuery = '', onlyPromo = false) => {
       const params = new URLSearchParams();
       if (category && category !== 'Tous') params.set('categorie', category);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (onlyPromo) params.set('promo', '1');
       const qs = params.toString();
       navigateTo(qs ? `/boutique?${qs}` : '/boutique', {
         view: 'boutique',
         category: category || 'Tous',
         search: searchQuery.trim(),
+        onlyPromo,
       });
     },
     [navigateTo]
@@ -351,6 +355,11 @@ export default function App() {
 
           <BrandsMarqueeSection isMobile={isMobile} />
 
+          <PromoSection
+            onSelectWatch={openWatchPage}
+            onOpenPromoBoutique={() => openBoutique('Tous', '', true)}
+          />
+
           <CollageSection onSelectWatch={openWatchPage} isMobile={isMobile} />
 
           <WatchRingSection
@@ -373,10 +382,11 @@ export default function App() {
           {route.view === 'boutique' ? (
             <main>
               <BoutiquePage
-                key={`${route.category}::${route.search}`}
+                key={`${route.category}::${route.search}::${route.onlyPromo ? 'promo' : 'all'}`}
                 cartCount={totalCartCount}
                 initialCategory={route.category}
                 initialSearchQuery={route.search}
+                initialOnlyPromo={Boolean(route.onlyPromo)}
                 onBackHome={goHome}
                 onOpenBoutique={(q) => openBoutique('Tous', typeof q === 'string' ? q : '')}
                 onOpenAtouts={openAtouts}

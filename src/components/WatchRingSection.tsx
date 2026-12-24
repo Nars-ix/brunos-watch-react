@@ -961,14 +961,33 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                   >
                     {activeWatch.name}
                   </h2>
-                  <p
-                    className="font-display font-semibold tabular-nums text-[#16181D] mt-1"
-                    style={{
-                      fontSize: isPortraitPhone ? '24px' : 'max(22px, calc(32 * var(--stage-s)))',
-                    }}
-                  >
-                    {formatPriceEur(activeWatch.priceEur)}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
+                    <p
+                      className={`font-display font-semibold tabular-nums ${
+                        activeWatch.originalPriceEur ? 'text-[#B42318]' : 'text-[#16181D]'
+                      }`}
+                      style={{
+                        fontSize: isPortraitPhone ? '24px' : 'max(22px, calc(32 * var(--stage-s)))',
+                      }}
+                    >
+                      {formatPriceEur(activeWatch.priceEur)}
+                    </p>
+                    {activeWatch.originalPriceEur && activeWatch.promoPercent && (
+                      <>
+                        <span
+                          className="font-display tabular-nums text-[#8E95A2] line-through"
+                          style={{
+                            fontSize: isPortraitPhone ? '16px' : 'max(15px, calc(20 * var(--stage-s)))',
+                          }}
+                        >
+                          {formatPriceEur(activeWatch.originalPriceEur)}
+                        </span>
+                        <span className="rounded-full bg-[#B42318] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          -{activeWatch.promoPercent}%
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {/* Child 3: Description in Outfit */}

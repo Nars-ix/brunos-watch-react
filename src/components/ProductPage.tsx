@@ -357,9 +357,38 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                       </button>
                     </div>
 
-                    <p className="font-display mt-3 text-3xl sm:text-4xl font-semibold tabular-nums text-[#16181D]">
-                      {formatPriceEur(watch.priceEur)}
-                    </p>
+                    {watch.originalPriceEur && watch.promoPercent && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center rounded-full bg-[#B42318] px-3 py-1 text-[11px] font-semibold tracking-wide text-white">
+                          -{watch.promoPercent}% · Économisez{' '}
+                          {formatPriceEur(watch.originalPriceEur - watch.priceEur)}
+                        </span>
+                        {watch.promoEndsAt && (
+                          <span className="text-xs text-[#5F6572]">
+                            Valable jusqu’au{' '}
+                            {new Date(watch.promoEndsAt).toLocaleDateString('fr-FR', {
+                              day: 'numeric',
+                              month: 'long',
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-baseline gap-3">
+                      <p
+                        className={`font-display text-3xl sm:text-4xl font-semibold tabular-nums ${
+                          watch.originalPriceEur ? 'text-[#B42318]' : 'text-[#16181D]'
+                        }`}
+                      >
+                        {formatPriceEur(watch.priceEur)}
+                      </p>
+                      {watch.originalPriceEur && (
+                        <span className="font-display text-xl sm:text-2xl tabular-nums text-[#8E95A2] line-through">
+                          {formatPriceEur(watch.originalPriceEur)}
+                        </span>
+                      )}
+                    </div>
 
                     {watch.description && (
                       <p className="mt-4 text-sm sm:text-[15px] leading-relaxed text-[#5F6572]">
