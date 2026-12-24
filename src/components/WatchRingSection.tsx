@@ -596,7 +596,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
               color: 'var(--ink)',
             }}
           >
-            LA GALERIE — 06 CALIBRES
+            LA GALERIE — SÉLECTION
           </div>
         )}
 
@@ -609,7 +609,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
             color: 'var(--muted)',
           }}
         >
-          HORLOGERIE MULTICOULEUR
+          MONTRES MULTI-MARQUES
         </div>
 
         {/* Edge Chrome: Top-Right Label */}
@@ -622,7 +622,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
             }}
           >
             <span className="ring-caps hidden sm:inline text-right text-[#5F6572]">
-              ACIER 904L &amp; TITANE
+              COTONOU · BÉNIN
             </span>
           </div>
         )}
@@ -939,7 +939,7 @@ export const WatchRingSection: React.FC<WatchRingSectionProps> = ({
                     transition: 'opacity 0.55s ease 0ms, transform 0.7s cubic-bezier(.22,1,.36,1) 0ms',
                   }}
                 >
-                  {activeWatch.category} · {activeWatch.diameterMm} mm · {activeWatch.reference}
+                  {activeWatch.category}
                 </p>
 
                 {/* Child 2: Model Name & Prominent Price in Cormorant Garamond */}

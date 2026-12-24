@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Clock, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Check, Clock, Plus, Search, SlidersHorizontal, Tag, Wallet } from 'lucide-react';
+import { BRAND_ROWS } from '../data/brands';
 import { formatPriceEur, WatchCategory, WatchFinish, WatchProduct } from '../data/watches';
 import { useDbCatalog } from '../services/catalog';
 import { buildBreadcrumbJsonLd, usePageSeo } from '../utils/seo';
@@ -30,6 +31,28 @@ const COLOR_FILTERS = [
 ];
 
 type SortMode = 'featured' | 'price-asc' | 'price-desc';
+type PriceRangeId = 'all' | 'under-50k' | '50k-250k' | '250k-1m' | 'over-1m';
+
+const PRICE_RANGES: Array<{ id: PriceRangeId; label: string }> = [
+  { id: 'all', label: 'Tous les prix' },
+  { id: 'under-50k', label: 'Moins de 50 000 FCFA' },
+  { id: '50k-250k', label: '50 000 – 250 000 FCFA' },
+  { id: '250k-1m', label: '250 000 – 1 000 000 FCFA' },
+  { id: 'over-1m', label: 'Plus de 1 000 000 FCFA' },
+];
+
+const KNOWN_BRANDS = BRAND_ROWS.flatMap((r) => r.brands).sort((a, b) => b.length - a.length);
+
+function detectWatchBrand(name: string): string {
+  const lower = name.toLowerCase();
+  for (const b of KNOWN_BRANDS) {
+    const key = b === 'IWC Schaffhausen' ? 'iwc' : b.toLowerCase();
+    if (lower.includes(key)) {
+      return b === 'IWC Schaffhausen' ? 'IWC' : b;
+    }
+  }
+  return name.split(/\s+/)[0] || 'Autre';
+}
 
 export const BoutiquePage: React.FC<BoutiquePageProps> = ({
   cartCount,
@@ -47,6 +70,8 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
 }) => {
   const { watches: catalogWatches } = useDbCatalog();
   const [category, setCategory] = useState<string>(initialCategory);
+  const [brandFilter, setBrandFilter] = useState<string>('Toutes');
+  const [priceRange, setPriceRange] = useState<PriceRangeId>('all');
   const [colorFilter, setColorFilter] = useState<string>('Tous');
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [sortBy, setSortBy] = useState<SortMode>('featured');
@@ -72,10 +97,22 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
     return ['Tous', ...unique];
   }, [catalogWatches]);
 
+  const brands = useMemo(() => {
+    const unique = Array.from(new Set(catalogWatches.map((w) => detectWatchBrand(w.name)))).sort(
+      (a, b) => a.localeCompare(b, 'fr')
+    );
+    return ['Toutes', ...unique];
+  }, [catalogWatches]);
+
   const filteredWatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = catalogWatches.filter((w) => {
       if (category !== 'Tous' && w.category !== category) return false;
+      if (brandFilter !== 'Toutes' && detectWatchBrand(w.name) !== brandFilter) return false;
+      if (priceRange === 'under-50k' && w.priceEur >= 50000) return false;
+      if (priceRange === '50k-250k' && (w.priceEur < 50000 || w.priceEur > 250000)) return false;
+      if (priceRange === '250k-1m' && (w.priceEur <= 250000 || w.priceEur > 1000000)) return false;
+      if (priceRange === 'over-1m' && w.priceEur <= 1000000) return false;
       if (colorFilter !== 'Tous' && !w.finishes.some((f) => f.colorFamily === colorFilter)) {
         return false;
       }
@@ -95,7 +132,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
     else if (sortBy === 'price-desc') list.sort((a, b) => b.priceEur - a.priceEur);
 
     return list;
-  }, [catalogWatches, category, colorFilter, searchQuery, sortBy]);
+  }, [catalogWatches, category, brandFilter, priceRange, colorFilter, searchQuery, sortBy]);
 
   const handleQuickAdd = (watch: WatchProduct) => {
     const finish = selectedFinishes[watch.id] || watch.finishes[0];
@@ -143,29 +180,61 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
           <div className="flex flex-col gap-6 border-b border-[#DCE1E9] pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-xs font-medium tracking-[0.22em] uppercase text-[#5F6572]">
-                Collection Permanente · Bruno's Watch Cotonou
+                Catalogue · Bruno's Watch Cotonou
               </p>
               <h1 className="font-display mt-2 text-4xl sm:text-6xl font-semibold tracking-tight text-[#16181D]">
-                La Boutique <span className="italic font-normal">Multicouleur</span>
+                La Boutique <span className="italic font-normal">Bruno's Watch</span>
               </h1>
               <p className="mt-2 max-w-xl text-sm text-[#5F6572]">
-                Explorez nos montres automatiques, chronographes, GMT et squelettes. Sélectionnez une
-                teinte de cadran ou filtrez par calibre.
+                Explorez nos montres homme, femme et mixtes disponibles à Cotonou et livrées partout
+                au Bénin. Filtrez par marque, budget ou couleur.
               </p>
             </div>
 
-            {/* Search & Sort */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative flex-1 sm:flex-initial">
+            {/* Search, Brand, Price & Sort */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[200px] sm:flex-initial">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5F6572]" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Rechercher un modèle, titane..."
+                  placeholder="Rechercher une marque ou un modèle..."
                   aria-label="Rechercher une montre"
-                  className="h-10 w-full sm:w-64 rounded-full border border-[#D4DAE3] bg-white pl-10 pr-4 text-xs text-[#16181D] placeholder:text-[#8E95A2] focus:outline-none focus:ring-2 focus:ring-[#16181D]"
+                  className="h-10 w-full sm:w-60 rounded-full border border-[#D4DAE3] bg-white pl-10 pr-4 text-xs text-[#16181D] placeholder:text-[#8E95A2] focus:outline-none focus:ring-2 focus:ring-[#16181D]"
                 />
+              </div>
+
+              <div className="relative flex items-center">
+                <Tag className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-[#5F6572]" />
+                <select
+                  aria-label="Filtrer par marque"
+                  value={brandFilter}
+                  onChange={(e) => setBrandFilter(e.target.value)}
+                  className="h-10 appearance-none rounded-full border border-[#D4DAE3] bg-white pl-9 pr-7 text-xs font-medium text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D] cursor-pointer"
+                >
+                  {brands.map((b) => (
+                    <option key={b} value={b}>
+                      {b === 'Toutes' ? 'Toutes les marques' : b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative flex items-center">
+                <Wallet className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-[#5F6572]" />
+                <select
+                  aria-label="Filtrer par budget"
+                  value={priceRange}
+                  onChange={(e) => setPriceRange(e.target.value as PriceRangeId)}
+                  className="h-10 appearance-none rounded-full border border-[#D4DAE3] bg-white pl-9 pr-7 text-xs font-medium text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D] cursor-pointer"
+                >
+                  {PRICE_RANGES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="relative flex items-center">
@@ -174,7 +243,7 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                   aria-label="Trier les montres"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortMode)}
-                  className="h-10 appearance-none rounded-full border border-[#D4DAE3] bg-white pl-9 pr-8 text-xs font-medium text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D] cursor-pointer"
+                  className="h-10 appearance-none rounded-full border border-[#D4DAE3] bg-white pl-9 pr-7 text-xs font-medium text-[#16181D] focus:outline-none focus:ring-2 focus:ring-[#16181D] cursor-pointer"
                 >
                   <option value="featured">En vedette</option>
                   <option value="price-asc">Prix croissant</option>
@@ -246,12 +315,14 @@ export const BoutiquePage: React.FC<BoutiquePageProps> = ({
                 Aucune montre ne correspond à votre sélection
               </p>
               <p className="mt-2 text-xs text-[#5F6572]">
-                Réinitialisez les filtres pour afficher l’ensemble des calibres Bruno's Watch.
+                Réinitialisez les filtres pour afficher l’ensemble des montres disponibles chez Bruno's Watch.
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setCategory('Tous');
+                  setBrandFilter('Toutes');
+                  setPriceRange('all');
                   setColorFilter('Tous');
                   setSearchQuery('');
                 }}

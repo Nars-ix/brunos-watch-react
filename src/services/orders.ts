@@ -7,6 +7,17 @@ export const WHATSAPP_NUMBER = '2290140511967';
 export const SHOP_EMAIL = 'zomakpeezechiel@icloud.com';
 export const SHOP_CITY = 'Cotonou, République du Bénin';
 
+export const LEGAL_ENTITY = {
+  owner: "Bruno (Bruno's Watch)",
+  ifuRccm: 'En cours d’immatriculation — communiqué sur simple demande',
+} as const;
+
+export const SOCIAL_LINKS = {
+  instagram: '', // Ex: 'https://instagram.com/brunoswatch.bj'
+  tiktok: '', // Ex: 'https://tiktok.com/@brunoswatch.bj'
+  facebook: '', // Ex: 'https://facebook.com/brunoswatch.bj'
+} as const;
+
 export type OrderStatus = 'en_attente' | 'payee' | 'livree' | 'echouee' | 'annulee' | 'expiree';
 export type PaymentMethod = 'fedapay' | 'whatsapp';
 

@@ -32,19 +32,23 @@ export interface WatchProduct {
   finishes: WatchFinish[];
 }
 
+import omegaStoneImg from '../assets/images/collage_omega_speedmaster_stone.webp';
+import rolexStoneImg from '../assets/images/collage_rolex_submariner_stone.webp';
+import tissotStoneImg from '../assets/images/collage_tissot_prx_stone.webp';
+import heroWatchDbImg from '../assets/images/hero-watch-db.webp';
+
 export const WATCH_IMAGES = {
-  cobaltSkeleton: '/src/assets/images/hero_watch_silver_cobalt_1796241573377.jpg',
-  emeraldDress: '/src/assets/images/watch_emerald_dress_1796241574192.jpg',
-  burgundyChrono: '/src/assets/images/watch_burgundy_chrono_1796241574669.jpg',
-  glacierGmt: '/src/assets/images/watch_glacier_gmt_1796241575142.jpg',
-  terracottaField: '/src/assets/images/watch_terracotta_field_1796241574849.jpg',
-  movementRhodium: '/src/assets/images/watch_movement_rhodium_1796241576112.jpg',
-  // Secondary colorway photos from existing generated studio set
-  orchidSkeleton: '/src/assets/images/watch_hero_center_1796124291249.jpg',
-  lilacChrono: '/src/assets/images/watch_collage_center_1796124290676.jpg',
-  wristLilac: '/src/assets/images/watch_detail_strap_1796124291349.jpg',
-  plumGmt: '/src/assets/images/watch_marquee_duo_1796124290720.jpg',
-  titaniumSlate: '/src/assets/images/watch_sport_titanium_1796124292577.jpg',
+  cobaltSkeleton: heroWatchDbImg,
+  emeraldDress: rolexStoneImg,
+  burgundyChrono: omegaStoneImg,
+  glacierGmt: tissotStoneImg,
+  terracottaField: tissotStoneImg,
+  movementRhodium: omegaStoneImg,
+  orchidSkeleton: heroWatchDbImg,
+  lilacChrono: omegaStoneImg,
+  wristLilac: rolexStoneImg,
+  plumGmt: tissotStoneImg,
+  titaniumSlate: omegaStoneImg,
 } as const;
 
 export const WATCHES: WatchProduct[] = [

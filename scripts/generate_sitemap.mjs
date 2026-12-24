@@ -14,8 +14,13 @@ const staticRoutes = [
   { loc: '/', changefreq: 'weekly', priority: '1.0' },
   { loc: '/boutique', changefreq: 'daily', priority: '0.9' },
   { loc: '/nos-atouts', changefreq: 'monthly', priority: '0.7' },
+  { loc: '/livraison', changefreq: 'monthly', priority: '0.7' },
+  { loc: '/suivi', changefreq: 'monthly', priority: '0.6' },
   { loc: '/faq', changefreq: 'monthly', priority: '0.7' },
   { loc: '/contact', changefreq: 'monthly', priority: '0.7' },
+  { loc: '/mentions-legales', changefreq: 'yearly', priority: '0.3' },
+  { loc: '/cgv', changefreq: 'yearly', priority: '0.3' },
+  { loc: '/confidentialite', changefreq: 'yearly', priority: '0.3' },
 ];
 
 async function fetchSlugsFromSupabase() {

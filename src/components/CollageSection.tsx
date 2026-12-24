@@ -1,6 +1,11 @@
-import React, { useEffect, useRef } from 'react';
-import { WATCH_IMAGES, WatchProduct, WATCHES } from '../data/watches';
+import React, { useEffect, useMemo, useRef } from 'react';
+import omegaStoneImg from '../assets/images/collage_omega_speedmaster_stone.webp';
+import rolexStoneImg from '../assets/images/collage_rolex_submariner_stone.webp';
+import tissotStoneImg from '../assets/images/collage_tissot_prx_stone.webp';
+import { WatchProduct } from '../data/watches';
+import { useDbCatalog } from '../services/catalog';
 import { fadeInEl, prefersReducedMotion, runStripReveal } from '../utils/motion';
+import { getWatchSlug } from '../utils/seo';
 
 interface CollageSectionProps {
   onSelectWatch: (watch: WatchProduct) => void;
@@ -10,6 +15,8 @@ interface CollageSectionProps {
 const OUTLINED_WORD = 'CALIBRE';
 
 export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, isMobile }) => {
+  const { watches } = useDbCatalog();
+
   const sectionRef = useRef<HTMLElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const leftCardRef = useRef<HTMLButtonElement>(null);
@@ -20,11 +27,33 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
   const centerPhotoRef = useRef<HTMLDivElement>(null);
   const triggeredRef = useRef(false);
 
-  const leftWatch = WATCHES[4]; // Terra Titane
-  const centerWatch = WATCHES[1]; // Vesper Émeraude
-  const rightWatch = WATCHES[2]; // Krona Chronographe
+  const leftWatch = useMemo(
+    () =>
+      watches.find((w) => getWatchSlug(w) === 'tissot-prx-powermatic-80-bleu-glacier') ||
+      watches.find((w) => w.name.toLowerCase().includes('tissot prx')) ||
+      watches[0],
+    [watches]
+  );
 
-  // Fit CALIBRE letter-spacing dynamically to the actual panel width (works cleanly on 1200px, tablet, and 390px mobile)
+  const centerWatch = useMemo(
+    () =>
+      watches.find((w) => getWatchSlug(w) === 'rolex-submariner-date-lunette-verte') ||
+      watches.find((w) => w.name.toLowerCase().includes('submariner')) ||
+      watches[1] ||
+      watches[0],
+    [watches]
+  );
+
+  const rightWatch = useMemo(
+    () =>
+      watches.find((w) => getWatchSlug(w) === 'omega-speedmaster-moonwatch-professional') ||
+      watches.find((w) => w.name.toLowerCase().includes('speedmaster')) ||
+      watches[2] ||
+      watches[0],
+    [watches]
+  );
+
+  // Fit CALIBRE letter-spacing dynamically to the actual panel width
   useEffect(() => {
     const updateSpacing = () => {
       const el = wordRef.current;
@@ -70,8 +99,6 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
       });
       if (centerPhotoRef.current) {
         centerPhotoRef.current.style.opacity = '1';
-        centerPhotoRef.current.style.maskImage = '';
-        centerPhotoRef.current.style.webkitMaskImage = '';
       }
     };
 
@@ -81,30 +108,34 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
       return;
     }
 
-    let stopStrip = () => {};
+    let cleanupStrip: (() => void) | null = null;
+    const timers: number[] = [];
 
     const trigger = () => {
       if (triggeredRef.current) return;
       triggeredRef.current = true;
 
-      const u = isMobile
-        ? window.innerWidth / 390
-        : window.innerWidth < 1024
-        ? Math.min(window.innerWidth / 900, window.innerHeight / 820)
-        : Math.min(window.innerWidth / 1200, window.innerHeight / 800);
-      stopStrip = runStripReveal(centerPhotoRef.current, {
-        duration: 470,
-        pitchPx: 36 * u,
-        phasePx: 0,
-        bezier: [0.3, 0, 0.2, 1],
-      });
+      if (centerPhotoRef.current) {
+        cleanupStrip = runStripReveal(centerPhotoRef.current, {
+          duration: 1400,
+          pitchPx: 22,
+        });
+      }
 
-      const easing = 'cubic-bezier(.45,0,.35,1)';
-      fadeInEl(leftCardRef.current, 500, 0, easing);
-      fadeInEl(rightCardRef.current, 500, 0, easing);
-      fadeInEl(wordRef.current, 500, 0, easing);
-      fadeInEl(topParaRef.current, 500, 0, easing);
-      fadeInEl(botParaRef.current, 500, 0, easing);
+      timers.push(
+        window.setTimeout(() => {
+          fadeInEl(wordRef.current, 140, 0);
+        }, 420)
+      );
+
+      timers.push(
+        window.setTimeout(() => {
+          fadeInEl(leftCardRef.current, 260, 0);
+          fadeInEl(rightCardRef.current, 260, 40);
+          fadeInEl(topParaRef.current, 260, 80);
+          fadeInEl(botParaRef.current, 260, 120);
+        }, 560)
+      );
     };
 
     const checkTrigger = () => {
@@ -113,7 +144,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
       if (!sec) return;
       const rect = sec.getBoundingClientRect();
       const vh = window.innerHeight;
-      const settled = rect.top <= vh * 0.22 && rect.bottom >= vh * 0.28;
+      const settled = rect.top <= vh * 0.25 && rect.bottom >= vh * 0.35;
       const wholeOnScreen = rect.top >= 0 && rect.bottom <= vh;
       if (settled || wholeOnScreen) {
         trigger();
@@ -127,18 +158,19 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
     return () => {
       window.removeEventListener('scroll', checkTrigger);
       window.removeEventListener('resize', checkTrigger);
-      stopStrip();
+      timers.forEach((t) => clearTimeout(t));
+      if (cleanupStrip) cleanupStrip();
     };
-  }, [isMobile]);
+  }, []);
 
   return (
     <section
       id="section-collage"
       ref={sectionRef}
-      aria-label="Architecture du calibre"
+      aria-label="Sélection de montres sur pierre"
       className="relative w-full"
       style={{
-        height: isMobile ? 'calc(704 * var(--u))' : 'max(580px, calc(768 * var(--u)))',
+        height: isMobile ? 'calc(700 * var(--u))' : 'clamp(590px, 94svh, 780px)',
       }}
     >
       <div
@@ -146,13 +178,13 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
         className="relative h-full w-full overflow-hidden bg-[#17191F]"
       >
         <div className="relative mx-auto h-full w-full">
-          {/* Left Card: Terracotta Field Titanium */}
+          {/* Left Card: Tissot PRX Bleu Glacier sur pierre */}
           <button
             ref={leftCardRef}
             type="button"
-            onClick={() => onSelectWatch(leftWatch)}
-            aria-label={`Découvrir ${leftWatch.name}`}
-            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16181D]"
+            onClick={() => leftWatch && onSelectWatch(leftWatch)}
+            aria-label={`Découvrir ${leftWatch?.name || 'Tissot PRX Powermatic 80 Bleu Glacier'}`}
+            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             style={{
               left: isMobile ? 'calc(14 * var(--u))' : '5.5%',
               top: isMobile ? 'calc(142 * var(--u))' : '14%',
@@ -164,10 +196,10 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
             }}
           >
             <img
-              src={WATCH_IMAGES.terracottaField}
-              alt="Terra Titane cadran Terre de Sienne"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-105"
+              src={tissotStoneImg}
+              alt="Tissot PRX Powermatic 80 cadran bleu glacier posée sur pierre"
+              loading="lazy"
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
               style={{ objectPosition: '50% 48%' }}
             />
           </button>
@@ -190,13 +222,13 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
             {OUTLINED_WORD}
           </div>
 
-          {/* Right Card: Burgundy Chronograph */}
+          {/* Right Card: Omega Speedmaster Moonwatch sur pierre */}
           <button
             ref={rightCardRef}
             type="button"
-            onClick={() => onSelectWatch(rightWatch)}
-            aria-label={`Découvrir ${rightWatch.name}`}
-            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16181D]"
+            onClick={() => rightWatch && onSelectWatch(rightWatch)}
+            aria-label={`Découvrir ${rightWatch?.name || 'Omega Speedmaster Moonwatch Professional'}`}
+            className="hidden-until-animated group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             style={{
               left: isMobile ? 'calc(24 * var(--u))' : 'auto',
               right: isMobile ? 'auto' : '5.5%',
@@ -209,26 +241,26 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
             }}
           >
             <img
-              src={WATCH_IMAGES.burgundyChrono}
-              alt="Krona Chronographe cadran Rubis Bordeaux"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-105"
+              src={omegaStoneImg}
+              alt="Omega Speedmaster Moonwatch Professional posée sur pierre"
+              loading="lazy"
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
               style={{ objectPosition: '50% 48%' }}
             />
           </button>
 
-          {/* Center Card: Emerald Dress Watch */}
+          {/* Center Card: Rolex Submariner Lunette Verte sur pierre */}
           <button
             type="button"
-            onClick={() => onSelectWatch(centerWatch)}
-            aria-label={`Découvrir ${centerWatch.name}`}
-            className="group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16181D]"
+            onClick={() => centerWatch && onSelectWatch(centerWatch)}
+            aria-label={`Découvrir ${centerWatch?.name || 'Rolex Submariner Date Lunette Verte'}`}
+            className="group absolute overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             style={{
               left: isMobile ? 'calc(130 * var(--u))' : '50%',
               transform: isMobile ? 'none' : 'translateX(-50%)',
-              top: isMobile ? 'calc(180 * var(--u))' : '14%',
+              top: isMobile ? 'calc(180 * var(--u))' : '11%',
               width: isMobile ? 'calc(224 * var(--u))' : 'clamp(245px, 26.5vw, 370px)',
-              height: isMobile ? 'calc(314 * var(--u))' : 'clamp(345px, 37.5vw, 520px)',
+              height: isMobile ? 'calc(314 * var(--u))' : 'min(76%, clamp(340px, 36vw, 500px))',
               borderRadius: isMobile ? '18px' : '24px',
               zIndex: 3,
               background: 'linear-gradient(180deg, #2B313D 0%, #1F232C 100%)',
@@ -236,10 +268,10 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
           >
             <div ref={centerPhotoRef} className="w-full h-full" style={{ opacity: 0 }}>
               <img
-                src={WATCH_IMAGES.emeraldDress}
-                alt="Vesper Automatique cadran Vert Émeraude"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                src={rolexStoneImg}
+                alt="Rolex Submariner Date lunette verte posée sur pierre"
+                loading="lazy"
+                className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                 style={{ objectPosition: '50% 48%' }}
               />
             </div>
@@ -260,8 +292,8 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
               zIndex: 4,
             }}
           >
-            Vert forêt, rubis bordeaux ou bleu glacier : chaque cadran soleillé est verni en dix
-            couches pour capter la moindre nuance de lumière
+            Rolex, Tissot, Omega et plus de 30 marques iconiques : des finitions choisies avec soin
+            et vérifiées avant chaque remise.
           </p>
 
           {/* Bottom-Left Paragraph */}
@@ -279,7 +311,7 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
               zIndex: 4,
             }}
           >
-            Boîtiers acier 904L et titane grade 5 — pensés pour accompagner chaque moment.
+            Disponibles à Cotonou et livrées rapidement partout au Bénin.
           </p>
         </div>
       </div>

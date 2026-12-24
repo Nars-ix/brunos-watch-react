@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import heroWatchDbImg from '../assets/images/hero-watch-db.png';
+import heroWatchDbImg from '../assets/images/hero-watch-db.webp';
 import { WatchProduct } from '../data/watches';
 import { useHeroIntro } from '../hooks/useHeroIntro';
 import { useDbCatalog } from '../services/catalog';

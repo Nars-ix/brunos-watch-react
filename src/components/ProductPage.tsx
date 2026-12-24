@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Clock,
   MessageCircle,
-  Share2,
   ShieldCheck,
   ShoppingBag,
   Truck,
@@ -170,7 +169,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
           onOpenMobileMenu={onOpenMobileMenu}
         />
 
-        <div className="mx-auto max-w-[1240px] px-4 pt-5 pb-14 sm:px-8 sm:pt-7 lg:px-12">
+        <div className="mx-auto max-w-[1240px] px-4 pt-7 pb-16 sm:px-8 sm:pt-9 lg:px-12">
           {loading && !watch ? (
             <div className="py-24 text-center text-sm text-[#5F6572]">
               Chargement de la montre...
@@ -203,12 +202,12 @@ export const ProductPage: React.FC<ProductPageProps> = ({
             </div>
           ) : (
             <>
-              {/* Fil d'Ariane + retour */}
+              {/* Fil d'Ariane + retour (aéré sur mobile et desktop) */}
               <nav
                 aria-label="Fil d'Ariane"
-                className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F6572]"
+                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[#5F6572]"
               >
-                <ol className="flex flex-wrap items-center gap-1.5">
+                <ol className="flex flex-wrap items-center gap-1.5 leading-relaxed">
                   <li>
                     <button
                       type="button"
@@ -233,7 +232,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                   <li aria-hidden="true">
                     <ChevronRight className="h-3.5 w-3.5" />
                   </li>
-                  <li className="font-medium text-[#16181D] truncate max-w-[220px] sm:max-w-none">
+                  <li className="font-medium text-[#16181D] truncate max-w-[230px] sm:max-w-none">
                     {watch.name}
                   </li>
                 </ol>
@@ -241,7 +240,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenBoutique()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F6572] hover:text-[#16181D] cursor-pointer"
+                  className="inline-flex self-start sm:self-auto items-center gap-1.5 text-xs font-medium text-[#5F6572] hover:text-[#16181D] cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Retour à la boutique
@@ -249,7 +248,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
               </nav>
 
               {/* Fiche produit compacte (tout visible sans scroller sur desktop) */}
-              <div className="mt-5 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center">
+              <div className="mt-6 sm:mt-7 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center">
                 {/* Colonne gauche : photo + vignettes couleurs sur une seule ligne */}
                 <div className="lg:col-span-6">
                   <div className="relative flex aspect-[4/4] sm:aspect-[5/4] lg:aspect-[4/4] max-h-[440px] w-full items-center justify-center overflow-hidden rounded-3xl bg-[#ECEFF3]">
@@ -285,7 +284,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                           {activeFinish.label}
                         </strong>
                       </p>
-                      <div className="mt-2 flex flex-nowrap items-center gap-2.5 overflow-x-auto py-1">
+                      <div className="mt-2 flex flex-nowrap items-center gap-3 overflow-x-auto px-2 py-2 -mx-2">
                         {watch.finishes.map((fin) => {
                           const active = activeFinish.id === fin.id;
                           const thumbSrc = fin.previewImage || watch.image;
@@ -329,16 +328,29 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                         onClick={handleShare}
                         aria-label="Partager cette montre"
                         title="Partager le lien"
-                        className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-[#D3D9E2] bg-white px-3.5 py-2 text-xs font-medium text-[#16181D] hover:border-[#181B22] cursor-pointer"
+                        className="shrink-0 inline-flex h-10 w-10 sm:w-auto items-center justify-center sm:gap-2 rounded-full border border-[#D3D9E2] bg-white sm:px-4 text-xs font-medium text-[#16181D] shadow-xs transition hover:border-[#181B22] hover:bg-[#F7F8FA] cursor-pointer"
                       >
                         {copiedLink ? (
                           <>
-                            <Check className="h-3.5 w-3.5 text-emerald-700" />
-                            <span>Lien copié</span>
+                            <Check className="h-4 w-4 text-emerald-700" />
+                            <span className="hidden sm:inline">Lien copié</span>
                           </>
                         ) : (
                           <>
-                            <Share2 className="h-3.5 w-3.5" />
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-[17px] w-[17px]"
+                              aria-hidden="true"
+                            >
+                              <path d="M12 3v12" />
+                              <path d="m7.5 7.5 4.5-4.5 4.5 4.5" />
+                              <path d="M5 13v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5" />
+                            </svg>
                             <span className="hidden sm:inline">Partager</span>
                           </>
                         )}

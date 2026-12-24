@@ -4,7 +4,7 @@ import { buildDefaultWhatsAppUrl } from '../services/orders';
 
 interface MobileMenuDrawerProps {
   open: boolean;
-  currentPage: 'home' | 'boutique' | 'atouts' | 'contact' | 'faq';
+  currentPage: 'home' | 'boutique' | 'atouts' | 'contact' | 'faq' | 'tracking' | 'delivery';
   cartCount: number;
   onClose: () => void;
   onGoHome: () => void;
@@ -12,6 +12,8 @@ interface MobileMenuDrawerProps {
   onOpenAtouts: () => void;
   onOpenContact: () => void;
   onOpenFaq: () => void;
+  onOpenTracking: () => void;
+  onOpenDelivery: () => void;
   onOpenCart: () => void;
 }
 
@@ -25,6 +27,8 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   onOpenAtouts,
   onOpenContact,
   onOpenFaq,
+  onOpenTracking,
+  onOpenDelivery,
   onOpenCart,
 }) => {
   useEffect(() => {
@@ -127,12 +131,42 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 onClose();
                 onOpenFaq();
               }}
-              className={`flex w-full items-center justify-between py-3.5 text-left cursor-pointer ${
+              className={`flex w-full items-center justify-between py-3.5 border-b border-[#E5E9F0] text-left cursor-pointer ${
                 currentPage === 'faq' ? 'text-[#16181D]' : 'text-[#5F6572]'
               }`}
             >
               <span className="font-display text-3xl font-semibold tracking-tight">FAQ</span>
               <span className="text-xs uppercase tracking-widest text-[#5F6572]">05</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenDelivery();
+              }}
+              className={`flex w-full items-center justify-between py-3.5 border-b border-[#E5E9F0] text-left cursor-pointer ${
+                currentPage === 'delivery' ? 'text-[#16181D]' : 'text-[#5F6572]'
+              }`}
+            >
+              <span className="font-display text-3xl font-semibold tracking-tight">Livraison</span>
+              <span className="text-xs uppercase tracking-widest text-[#5F6572]">06</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenTracking();
+              }}
+              className={`flex w-full items-center justify-between py-3.5 text-left cursor-pointer ${
+                currentPage === 'tracking' ? 'text-[#16181D]' : 'text-[#5F6572]'
+              }`}
+            >
+              <span className="font-display text-3xl font-semibold tracking-tight">
+                Suivi commande
+              </span>
+              <span className="text-xs uppercase tracking-widest text-[#5F6572]">07</span>
             </button>
           </nav>
         </div>
