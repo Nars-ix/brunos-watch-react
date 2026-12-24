@@ -169,7 +169,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
           onOpenMobileMenu={onOpenMobileMenu}
         />
 
-        <div className="mx-auto max-w-[1240px] px-4 pt-7 pb-16 sm:px-8 sm:pt-9 lg:px-12">
+        <div className="mx-auto max-w-[1240px] px-4 pt-3 pb-16 sm:px-8 sm:pt-5 lg:px-12">
           {loading && !watch ? (
             <div className="py-24 text-center text-sm text-[#5F6572]">
               Chargement de la montre...
@@ -202,10 +202,10 @@ export const ProductPage: React.FC<ProductPageProps> = ({
             </div>
           ) : (
             <>
-              {/* Fil d'Ariane + retour (aéré sur mobile et desktop) */}
+              {/* Fil d'Ariane compact en haut + bouton Retour bien visible et espacé */}
               <nav
                 aria-label="Fil d'Ariane"
-                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[#5F6572]"
+                className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between text-xs text-[#5F6572]"
               >
                 <ol className="flex flex-wrap items-center gap-1.5 leading-relaxed">
                   <li>
@@ -240,7 +240,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenBoutique()}
-                  className="inline-flex self-start sm:self-auto items-center gap-1.5 text-xs font-medium text-[#5F6572] hover:text-[#16181D] cursor-pointer"
+                  className="inline-flex self-start sm:self-auto items-center gap-2 rounded-full border border-[#181B22]/20 bg-white px-4 py-2 text-xs font-semibold text-[#16181D] shadow-xs transition hover:border-[#181B22] hover:bg-[#181B22] hover:text-white cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Retour à la boutique
@@ -248,7 +248,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
               </nav>
 
               {/* Fiche produit compacte (tout visible sans scroller sur desktop) */}
-              <div className="mt-6 sm:mt-7 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center">
+              <div className="mt-5 sm:mt-6 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center">
                 {/* Colonne gauche : photo + vignettes couleurs sur une seule ligne */}
                 <div className="lg:col-span-6">
                   <div className="relative flex aspect-[4/4] sm:aspect-[5/4] lg:aspect-[4/4] max-h-[440px] w-full items-center justify-center overflow-hidden rounded-3xl bg-[#ECEFF3]">

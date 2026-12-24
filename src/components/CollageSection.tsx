@@ -176,30 +176,30 @@ export const CollageSection: React.FC<CollageSectionProps> = ({ onSelectWatch, i
 
     // Vérification immédiate si la section est déjà partiellement visible
     const rect = sec.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.92 && rect.bottom > 40) {
+    if (rect.top < window.innerHeight * 0.94 && rect.bottom > 40) {
       trigger();
-      return () => {
-        animations.forEach((a) => a.cancel());
-        if (cleanupStrip) cleanupStrip();
-      };
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          trigger();
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
-    );
+    const observer =
+      !triggeredRef.current && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries.some((entry) => entry.isIntersecting)) {
+                trigger();
+                observer?.disconnect();
+              }
+            },
+            { threshold: 0.04, rootMargin: '0px 0px -20px 0px' }
+          )
+        : null;
 
-    observer.observe(sec);
+    observer?.observe(sec);
 
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       animations.forEach((a) => a.cancel());
       if (cleanupStrip) cleanupStrip();
+      triggeredRef.current = false;
     };
   }, []);
 
